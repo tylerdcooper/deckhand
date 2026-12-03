@@ -10,6 +10,7 @@ class Media:
         self.player = None      # bus name of the player we act on
         self.label = ""         # e.g. "Firefox"
         self.playing = False
+        self.title = self.artist = ""
         try:
             import dbus
             self._dbus = dbus
@@ -47,6 +48,14 @@ class Media:
                 self.label = str(self._get(self.player, "org.mpris.MediaPlayer2", "Identity"))
             except Exception:
                 self.label = self.player[len(PREFIX):].split(".")[0].title()
+        self.title = self.artist = ""
+        if self.player:
+            try:
+                meta = self._get(self.player, PLAYER, "Metadata")
+                self.title = str(meta.get("xesam:title", ""))
+                self.artist = ", ".join(str(a) for a in meta.get("xesam:artist", []))
+            except Exception:
+                pass
 
     def call(self, method):
         """method: PlayPause, Next or Previous."""

@@ -1,0 +1,108 @@
+"""Checks for the parts that keep the deck safe: screen validation, approval, history.
+
+Run with:  python3 -m unittest discover -s tests
+"""
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from deckhand import history, trust
+from deckhand.schema import check_screen, steps
+
+
+class Format(unittest.TestCase):
+    def test_good_screen(self):
+        data = {"screen": "x", "keys": {
+            "1": {"do": "audio.mute"},
+            "2": {"do": [{"do": "media.play_pause"}, {"do": "wait", "seconds": 1}, "deck.home"]},
+            "3": {"do": "deck.home", "hold": "deck.next_page", "confirm": True},
+        }, "knobs": {"1": {"turn": "audio.volume", "push": "audio.mute", "swipe_up": "media.next"}},
+            "strip": {"show": "clock"}, "show_when": {"agent": "blocked"}}
+        self.assertEqual(check_screen(data), [])
+
+    def test_problems_are_reported(self):
+        data = {"keys": {"9": {"do": "nope"}, "1": {"do": [{"do": "run"}]}, "2": {"do": "_overlay"},
+                         "3": {"confirm": "yes"}, "4": {"do": [1]}},
+                "knobs": {"1": {"turn": "audio.mute"}, "2": {"turn": "ha.brightness"}},
+                "strip": {"show": "fireworks"}, "show_when": {"agent": "sleepy", "moon": 1}}
+        text = " | ".join(check_screen(data))
+        for bit in ('position must be 1 to 8', 'unknown action "nope"', '"run" needs a "cmd"',
+                    'unknown action "_overlay"', '"confirm" must be true or false', 'must be an action name',
+                    'cannot be turned', 'needs an "entity"', '"strip" must be', 'unknown condition "moon"',
+                    '"agent" must be blocked'):
+            self.assertIn(bit, text)
+
+    def test_steps(self):
+        item = {"do": ["a", {"do": "b", "x": 1}], "y": 2}
+        self.assertEqual(steps(item, "do"), [("a", item), ("b", {"do": "b", "x": 1})])
+        self.assertEqual(steps({"do": "a"}, "hold"), [])
+
+
+class Approval(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old, trust.STORE = trust.STORE, Path(self.tmp.name) / "approved.json"
+
+    def tearDown(self):
+        trust.STORE = self.old
+        self.tmp.cleanup()
+
+    def test_commands_found_everywhere(self):
+        data = {"keys": {"1": {"do": "run", "cmd": "a"},
+                         "2": {"do": "audio.mute", "hold": [{"do": "run", "cmd": "b"}]},
+                         "3": {"do": [{"do": "ha.call", "service": "x.y"}]}},
+                "knobs": {"1": {"swipe_up": {"do": "agent.prompt", "text": "hi"}, "items_cmd": "ls"}}}
+        found = [c for _, c in trust.commands(data)]
+        self.assertEqual(found, ["a", "b", "x.y on no entity", "hi", "ls"])
+
+    def test_changing_a_command_needs_approval_again(self):
+        data = {"keys": {"1": {"do": "audio.mute", "hold": {"do": "run", "cmd": "echo 1"}}}}
+        self.assertFalse(trust.is_approved("s", data))
+        trust.approve("s", data)
+        self.assertTrue(trust.is_approved("s", data))
+        data["keys"]["1"]["hold"]["cmd"] = "echo 2"
+        self.assertFalse(trust.is_approved("s", data))
+
+    def test_rename_keeps_approval(self):
+        data = {"keys": {"1": {"do": "run", "cmd": "x"}}}
+        trust.approve("a", data)
+        trust.move("a", "b")
+        self.assertTrue(trust.is_approved("b", data))
+        self.assertFalse(trust.is_approved("a", data))
+
+    def test_no_commands_needs_nothing(self):
+        self.assertTrue(trust.is_approved("s", {"keys": {"1": {"do": "audio.mute"}}}))
+
+
+class History(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old, history.DIR = history.DIR, Path(self.tmp.name)
+
+    def tearDown(self):
+        history.DIR = self.old
+        self.tmp.cleanup()
+
+    def test_versions_and_restore(self):
+        history.keep("s", json.dumps({"keys": {"1": {}}}), "agent")
+        time.sleep(0.01)
+        history.keep("s", json.dumps({"keys": {}}), "agent")
+        v = history.versions("s")
+        self.assertEqual([x["keys"] for x in v], [0, 1])
+        self.assertEqual(history.read("s", v[1]["id"]), {"keys": {"1": {}}})
+
+    def test_app_edits_in_a_row_keep_one_version(self):
+        history.keep("s", "1", "app")
+        history.keep("s", "2", "app")
+        self.assertEqual(len(list((history.DIR / "s").glob("*.json"))), 1)
+
+    def test_deleted_screens_are_listed(self):
+        history.keep("gone", "{}", "deleted")
+        self.assertEqual([d["name"] for d in history.deleted([])], ["gone"])
+        self.assertEqual(history.deleted(["gone"]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -53,11 +53,18 @@ class App:
 class Audio:
     def __init__(self):
         self.outputs, self.inputs, self.apps = [], [], []
+        self.recording = []       # names of apps using a microphone right now
         self.default_output = self.default_input = None
 
     async def refresh(self):
-        sinks, sources, streams, info = await asyncio.gather(
-            _json("list", "sinks"), _json("list", "sources"), _json("list", "sink-inputs"), _json("info"))
+        sinks, sources, streams, info, taps = await asyncio.gather(
+            _json("list", "sinks"), _json("list", "sources"), _json("list", "sink-inputs"), _json("info"),
+            _json("list", "source-outputs"))
+        # Volume meters also open the microphone; they are not a call.
+        self.recording = [p.get("application.name") or "app" for p in (t.get("properties", {}) for t in taps)
+                          if "peak" not in str(p.get("media.name", "")).lower()
+                          and "pavucontrol" not in str(p.get("application.id", "")).lower()
+                          and p.get("stream.monitor") != "true"]
         self.outputs = [Device(s) for s in sinks]
         self.inputs = [Device(s) for s in sources
                        if s.get("properties", {}).get("device.class") != "monitor"

@@ -9,7 +9,13 @@ An action may implement any of:
 `p` is the key's or knob's own JSON object, so extra fields there are the action's parameters.
 """
 
+import asyncio
+import time
+
+from . import render
+
 ACTIONS = {}
+STRIPS = {}     # whole-strip displays a screen can name in "strip": {"show": ...}
 
 
 def action(name, doc, params=None, use="key"):
@@ -24,7 +30,18 @@ def catalog():
     """What an agent reads to learn the vocabulary."""
     return [{"action": a.name, "use": a.use, "does": a.doc, "params": a.params,
              **({"domains": a.domains} if hasattr(a, "domains") else {})}
-            for a in sorted(ACTIONS.values(), key=lambda a: a.name)]
+            for a in sorted(ACTIONS.values(), key=lambda a: a.name) if not a.name.startswith("_")]
+
+
+def strip_catalog():
+    return [{"show": name, "does": fn.__doc__} for name, fn in sorted(STRIPS.items())]
+
+
+def wide(name):
+    def register(fn):
+        STRIPS[name] = fn
+        return fn
+    return register
 
 
 def _step(p, default=2):
@@ -398,7 +415,7 @@ def _brightness(state):
 
 
 @action("ha.toggle", "Home Assistant: turn a light, switch, fan or similar on or off. Lit while it is on.",
-        {**_ENTITY, "color": "color while on, default amber"}, use="key, knob push")
+        {**_ENTITY, "color": "color while on; default is the light's own color, or amber"}, use="key, knob push")
 class HaToggle:
     domains = ["light", "switch", "fan", "input_boolean", "cover", "media_player", "climate"]
 
@@ -409,8 +426,11 @@ class HaToggle:
         s = app.ha.get(p["entity"])
         face = {"icon": _HA_ICON.get(_domain(p), "power"), "label": app.ha.name(p["entity"]), "sub": s["state"]}
         if s["state"] in _HA_ON:
-            face.update(style="solid", color=p.get("color", "amber"))
-            if _domain(p) == "light" and s["attributes"].get("brightness") is not None:
+            a = s["attributes"]
+            own = (render.hex_from_rgb(a["rgb_color"]) if _domain(p) == "light" and a.get("rgb_color")
+                   and a.get("color_mode") in ("hs", "rgb", "xy", "rgbw", "rgbww") else None)
+            face.update(style="solid", color=p.get("color") or own or "amber")   # a colored light shows its color
+            if _domain(p) == "light" and a.get("brightness") is not None:
                 face["sub"] = f"on · {_brightness(s)}%"
         return face
 
@@ -672,3 +692,231 @@ class HaNumber:
         v = max(a.get("min", 0), min(a.get("max", 100), v + d * step))
         app.ha.call(f"{_domain(p)}.set_value", p["entity"], value=v)
         app.ha.patch(p["entity"], f"{v:g}")
+
+
+# ------------------------------------------------------------- steps and time
+
+@action("wait", "Pause between steps in a list of steps.", {"seconds": "how long, default 0.5, at most 10"},
+        use="key, knob push")
+class Wait:
+    async def press(self, app, p):
+        try:
+            await asyncio.sleep(max(0.0, min(10.0, float(p.get("seconds", 0.5)))))
+        except (TypeError, ValueError):
+            pass
+
+
+def _clock(p):
+    now = time.localtime()
+    hour12 = str(p.get("hours", 24)) == "12"
+    return (time.strftime("%-I:%M %p" if hour12 else "%H:%M", now), time.strftime("%a %-d %b", now))
+
+
+@action("clock", "Show the time and date on the strip.", {"hours": "12 or 24, default 24"}, use="knob turn")
+class Clock:
+    def strip(self, app, p):
+        value, date = _clock(p)
+        return {"value": value, "detail": date, "color": p.get("color", "white")}
+
+    async def turn(self, app, p, d):
+        pass
+
+
+def _mmss(seconds):
+    seconds = max(0, int(seconds + 0.999))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+@action("timer", "A countdown. Turn to set the minutes, push (or press) to start and stop. "
+                 "Use it for both turn and push on one knob.",
+        {"id": "name, so several timers stay apart; default \"timer\"", "minutes": "starting length, default 5"},
+        use="knob turn, knob push, key")
+class Timer:
+    def _state(self, app, p):
+        try:
+            minutes = max(1, min(180, int(p.get("minutes", 5))))
+        except (TypeError, ValueError):
+            minutes = 5
+        return app.timers.setdefault(str(p.get("id") or "timer"), {"minutes": minutes, "ends": None, "rang": 0})
+
+    def strip(self, app, p):
+        t = self._state(app, p)
+        if t["ends"]:
+            left = t["ends"] - time.monotonic()
+            return {"value": _mmss(left), "detail": "push to stop", "level": left / (t["minutes"] * 60),
+                    "color": p.get("color", "amber")}
+        if time.monotonic() - t["rang"] < 15:
+            return {"value": "Time is up", "detail": f"{t['minutes']} min", "level": 0, "color": "orange"}
+        return {"value": f"{t['minutes']} min", "detail": "push to start", "level": 1, "color": "dim"}
+
+    def look(self, app, p):
+        t = self._state(app, p)
+        if t["ends"]:
+            return {"icon": "timer", "label": _mmss(t["ends"] - time.monotonic()), "style": "solid",
+                    "color": p.get("color", "amber")}
+        if time.monotonic() - t["rang"] < 15:
+            return {"icon": "timer", "label": "Time is up", "style": "solid", "color": "orange"}
+        return {"icon": "timer", "label": f"{t['minutes']} min"}
+
+    async def turn(self, app, p, d):
+        t = self._state(app, p)
+        if not t["ends"]:
+            t["minutes"] = max(1, min(180, t["minutes"] + d))
+
+    async def press(self, app, p):
+        t = self._state(app, p)
+        t["ends"], t["rang"] = (None if t["ends"] else time.monotonic() + t["minutes"] * 60), 0
+
+
+@action("media.track", "Show what is playing (title and artist). Turn to skip forward or back.",
+        use="knob turn")
+class Track:
+    _last = 0
+
+    def strip(self, app, p):
+        m = app.media
+        if not m.player:
+            return {"value": "Nothing playing", "detail": "no player", "color": "dim"}
+        return {"value": m.title or m.label, "detail": m.artist or m.label,
+                "color": p.get("color", "blue") if m.playing else "dim"}
+
+    async def turn(self, app, p, d):
+        if time.monotonic() - Track._last > 0.6:     # one skip per flick, however far the knob spins
+            Track._last = time.monotonic()
+            app.media.call("Next" if d > 0 else "Previous")
+
+
+@wide("clock")
+def _wide_clock(app, spec):
+    """The time and date across the whole strip. Optional "hours": 12."""
+    value, date = _clock(spec)
+    return {"title": spec.get("title") or date, "text": value, "color": spec.get("color", "white")}
+
+
+@wide("now_playing")
+def _wide_playing(app, spec):
+    """What is playing, across the whole strip: title, artist and player."""
+    m = app.media
+    if not m.player:
+        return {"title": "Now playing", "text": "Nothing playing", "color": "dim"}
+    return {"title": m.label + ("" if m.playing else " · paused"), "text": m.title or m.label,
+            "detail": m.artist, "color": spec.get("color", "blue") if m.playing else "dim"}
+
+
+@wide("text")
+def _wide_text(app, spec):
+    """Your own words across the whole strip: "title" (small) and "text" (large)."""
+    return {"title": spec.get("title") or "", "text": spec.get("text") or "", "detail": spec.get("detail") or "",
+            "color": spec.get("color", "white")}
+
+
+# ---------------------------------------------------------------------- desktop
+
+@action("desktop.switch", "Go to a virtual desktop. Lit while you are on it.",
+        {"desktop": "a number from 1, or \"next\" or \"previous\""}, use="key, knob push")
+class DesktopSwitch:
+    def look(self, app, p):
+        which = p.get("desktop", "next")
+        if which in ("next", "previous"):
+            return {"icon": "arrow" if which == "next" else "back", "label": "Next desk" if which == "next" else "Last desk",
+                    "sub": f"on {app.desktop.desktop_number()} of {len(app.desktop.desktops)}" if app.desktop.desktops else ""}
+        try:
+            n = int(which)
+        except (TypeError, ValueError):
+            n = 0
+        if not 1 <= n <= len(app.desktop.desktops):
+            return {"icon": "monitor", "label": f"Desktop {which}", "sub": "not found", "style": "dim"}
+        face = {"icon": "monitor", "label": app.desktop.desktops[n - 1][1]}
+        if app.desktop.desktop_number() == n:
+            face.update(style="solid", color=p.get("color", "blue"))
+        return face
+
+    async def press(self, app, p):
+        app.desktop.go_desktop(p.get("desktop", "next"))
+
+
+@action("desktop.view", "Show all windows, all desktops, or the bare desktop.",
+        {"view": "overview (default), grid, windows or desktop"}, use="key, knob push")
+class DesktopView:
+    def look(self, app, p):
+        view = p.get("view", "overview")
+        return {"icon": "pages" if view in ("overview", "grid") else "eye",
+                "label": {"overview": "Overview", "grid": "All desks", "windows": "Windows", "desktop": "Desktop"}.get(view, view)}
+
+    async def press(self, app, p):
+        app.desktop.view(p.get("view", "overview"))
+
+
+@action("desktop.lock", "Lock the screen.", use="key, knob push")
+class DesktopLock:
+    def look(self, app, p):
+        return {"icon": "lock", "label": "Lock"}
+
+    async def press(self, app, p):
+        app.desktop.lock()
+
+
+@action("desktop.screenshot", "Take a screenshot. It is saved and copied to the clipboard.",
+        {"of": "region (default, you drag a box), window, monitor or all"}, use="key, knob push")
+class DesktopScreenshot:
+    def look(self, app, p):
+        return {"icon": "crop", "label": "Screenshot", "sub": p.get("of", "region")}
+
+    async def press(self, app, p):
+        app.desktop.screenshot(p.get("of", "region"))
+
+
+@action("desktop.night_light", "Turn Night Light (warmer screen colors) on or off. Lit while on.",
+        use="key, knob push")
+class DesktopNightLight:
+    def look(self, app, p):
+        if not app.desktop.night_available:
+            return {"icon": "moon", "label": "Night Light", "sub": "not available", "style": "dim"}
+        if app.desktop.night_light:
+            return {"icon": "moon", "label": "Night Light", "sub": "on", "style": "solid", "color": p.get("color", "amber")}
+        return {"icon": "moon", "label": "Night Light", "sub": "off"}
+
+    async def press(self, app, p):
+        app.desktop.toggle_night_light()
+
+
+@action("desktop.dnd", "Turn Do Not Disturb on or off (hides notification pop-ups). Lit while on.",
+        use="key, knob push")
+class DesktopDnd:
+    def look(self, app, p):
+        if app.desktop.dnd:
+            return {"icon": "bell-off", "label": "Do Not Disturb", "sub": "on", "style": "solid", "color": p.get("color", "red")}
+        return {"icon": "bell", "label": "Notifications", "sub": "on"}
+
+    async def press(self, app, p):
+        app.desktop.toggle_dnd()
+
+
+@action("desktop.brightness", "Turn: brightness of your monitors.",
+        {"display": "part of one monitor's name; leave out to move all together",
+         "step": "percent per click, default 5", "color": "bar color"}, use="knob turn")
+class DesktopBrightness:
+    def strip(self, app, p):
+        d = app.desktop.display(p.get("display"))
+        if not d:
+            return {"value": "None", "detail": "no monitor with brightness", "level": 0, "color": "dim"}
+        return {"value": f"{d.percent}%", "detail": d.label if p.get("display") or len(app.desktop.displays) == 1
+                else f"{len(app.desktop.displays)} monitors", "level": d.percent / 100, "color": p.get("color", "white")}
+
+    async def turn(self, app, p, d):
+        app.desktop.change_brightness(p.get("display"), d * _step(p, 5))
+
+
+# --------------------------------------------- questions and approval on the deck
+# Internal: these are used by screens the program builds itself, never by saved screens.
+
+@action("_overlay", "A key or knob on a temporary screen.", use="internal")
+class Overlay:
+    async def press(self, app, p):
+        await app.overlay_input(p, 0)
+
+    async def turn(self, app, p, d):
+        await app.overlay_input(p, d)
+
+    def strip(self, app, p):
+        return {}

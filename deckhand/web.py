@@ -10,8 +10,9 @@ import json
 import re
 from pathlib import Path
 
-from . import device, render, trust
-from .builtins import catalog
+from . import device, history, render, trust
+from .builtins import catalog, strip_catalog
+from .schema import IMAGE_OK
 from .mcp import NAME_OK, Server as Mcp
 
 PAGE = Path(__file__).resolve().parent / "web" / "index.html"
@@ -20,7 +21,11 @@ PAGE = Path(__file__).resolve().parent / "web" / "index.html"
 @functools.lru_cache(maxsize=512)
 def _png(kind, spec_json):
     spec = json.loads(spec_json)
-    img = render.key_image(spec) if kind == "key" else render.segment_image(spec)
+    if kind.startswith("wide"):        # one quarter of a full-width strip
+        n = int(kind[4:])
+        img = render.wide_image(spec).crop((n * device.SEG_W, 0, (n + 1) * device.SEG_W, device.STRIP_H))
+    else:
+        img = render.key_image(spec) if kind == "key" else render.segment_image(spec)
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -34,7 +39,7 @@ class Web:
     # -------------------------------------------------------------- API
     def _screen_info(self, name, data):
         cmds = trust.commands(data)
-        return {"name": name, "title": data.get("title") or name, "data": data,
+        return {"name": name, "title": data.get("title") or name, "data": data, "versions": len(history.versions(name)),
                 "commands": [{"where": w, "cmd": c} for w, c in cmds],
                 "needs_approval": bool(cmds) and not trust.is_approved(name, data)}
 
@@ -45,14 +50,27 @@ class Web:
             "deck": {"connected": bool(app.deck), **app.deck_info},
             "brightness": app.config.get("brightness", 60),
             "port": self.port,
-            "current": app.screens[app.page][0] if app.screens else None,
+            "current": app.shown_name(),
+            "auto_shown": bool(app._auto_to) and app._auto_to == app.shown_name(),
             "screens": [self._screen_info(n, d) for n, d in app.screens],
-            "actions": catalog(), "icons": render.ICONS, "colors": render.COLORS,
+            "deleted": history.deleted([n for n, _ in app.screens]),
+            "actions": catalog(), "strips": strip_catalog(), "icons": render.ICONS, "colors": render.COLORS,
+            "images": app.images(),
+            "settings": {k: app.config.get(k) for k in ("sleep_minutes", "sleep_on_lock", "auto_switch")},
+            "asleep": app.asleep,
+            "asks": [{"id": a["id"], "question": a["question"], "options": a["options"], "from": a["source"]}
+                     for a in app.asks.values() if a["state"] == "waiting"],
+            "approving": next((o["name"] for o in app.overlays if o["kind"] == "approve"), None),
+            "jobs": app.jobs, "claude": bool(__import__("shutil").which("claude")),
+            "desktop": {"available": app.desktop.available, "desktops": [n for _, n in app.desktop.desktops],
+                        "monitors": [{"name": d.label, "percent": d.percent} for d in app.desktop.displays],
+                        "night_light": app.desktop.night_light, "window": app.desktop.window[0]},
             "outputs": [dev(d, app.audio.default_output) for d in app.audio.outputs],
             "inputs": [dev(d, app.audio.default_input) for d in app.audio.inputs],
             "apps": [{"name": a.label, "volume": a.volume} for a in app.audio.apps],
-            "media": {"player": app.media.label, "playing": app.media.playing},
-            "herdr": app.agents.available, "agents": app.agents.summary(),
+            "media": {"player": app.media.label, "playing": app.media.playing, "title": app.media.title},
+            "recording": app.audio.recording,
+            "herdr": app.agents.available, "agent_source": app.config.get("agents", "herdr"), "agents": app.agents.summary(),
             "ha": app.ha.summary(),
         }
 
@@ -63,9 +81,10 @@ class Web:
             return self.state()
         if verb == "POST" and parts == ["render"]:
             data = body.get("screen") if isinstance(body.get("screen"), dict) else {}
-            keys, segs = app.faces(str(data.get("screen") or ""), data)
+            keys, segs, wide = app.faces(str(data.get("screen") or ""), data)
             return {"keys": [_png("key", json.dumps(f, sort_keys=True)) for f in keys],
-                    "segments": [_png("seg", json.dumps(f, sort_keys=True)) for f in segs],
+                    "segments": [_png(f"wide{i}", json.dumps(wide, sort_keys=True)) if wide is not None
+                                 else _png("seg", json.dumps(f, sort_keys=True)) for i, f in enumerate(segs)],
                     "problems": app.check(data)}
         if verb == "PUT" and len(parts) == 2 and parts[0] == "screens":
             data = body.get("screen")
@@ -78,6 +97,34 @@ class Web:
         if verb == "DELETE" and len(parts) == 2 and parts[0] == "screens":
             app.delete_screen(parts[1])
             return {"deleted": parts[1]}
+        if verb == "POST" and parts == ["rename"]:
+            new = str(body.get("to", ""))
+            return {"renamed": bool(NAME_OK.match(new)) and app.rename_screen(str(body.get("name")), new)}
+        if verb == "GET" and len(parts) == 2 and parts[0] == "history" and NAME_OK.match(parts[1]):
+            return history.versions(parts[1])
+        if verb == "POST" and parts == ["restore"]:
+            name = str(body.get("name", ""))
+            return {"restored": bool(NAME_OK.match(name)) and app.restore_screen(name, str(body.get("version")))}
+        if verb == "POST" and parts == ["images"]:
+            name = str(body.get("name", ""))
+            if not IMAGE_OK.match(name):
+                return {"saved": False, "problem": "the name must be lowercase letters, digits, - or _"}
+            try:
+                raw = base64.b64decode(str(body.get("data", "")).split(",")[-1], validate=True)
+            except ValueError:
+                return {"saved": False, "problem": "the picture did not arrive whole"}
+            problem = app.save_image(name, raw)
+            return {"saved": not problem, "problem": problem}
+        if verb == "POST" and parts == ["answer"]:
+            return {"ok": app.answer(str(body.get("ask")), body.get("answer"))}
+        if verb == "POST" and parts == ["wake"]:
+            app.wake()
+            return {"ok": True}
+        if verb == "POST" and parts == ["ask-agent"]:
+            text, to = str(body.get("text", "")).strip(), str(body.get("to") or "claude")
+            if not text or len(text) > 4000:
+                return {"ok": False}
+            return {"ok": True, "job": app.ask_agent(text, to)["id"]}
         if verb == "POST" and parts == ["show"]:
             app.go_to(body.get("name"))
             app.redraw()
@@ -86,8 +133,9 @@ class Web:
             return {"approved": app.approve_screen(body.get("name"))}
         if verb == "POST" and parts == ["input"]:
             ev = body.get("event")
-            ok = (isinstance(ev, list) and ev and ev[0] in ("key", "push", "turn", "tap", "swipe")
-                  and all(isinstance(v, (int, bool)) for v in ev[1:]) and len(ev) <= 5)
+            sizes = {"key": 3, "push": 3, "turn": 3, "tap": 3, "swipe": 5}
+            ok = (isinstance(ev, list) and ev and ev[0] in sizes and len(ev) == sizes[ev[0]]
+                  and all(isinstance(v, (int, bool)) for v in ev[1:]))
             if ok:
                 app.inject(ev)
             return {"ok": bool(ok)}
@@ -104,6 +152,11 @@ class Web:
                 app.set_brightness(body["brightness"])
             if isinstance(body.get("order"), list):
                 app.set_order(body["order"])
+            if isinstance(body.get("sleep_minutes"), (int, float)) and 0 <= body["sleep_minutes"] <= 600:
+                app.save_config(sleep_minutes=body["sleep_minutes"])
+            for flag in ("sleep_on_lock", "auto_switch"):
+                if isinstance(body.get(flag), bool):
+                    app.save_config(**{flag: body[flag]})
             return {"ok": True}
         return None
 
@@ -125,9 +178,9 @@ class Web:
             if headers.get("host", "").split(":")[0] not in ("localhost", "127.0.0.1"):
                 return await reply("403 Forbidden")
             length = int(headers.get("content-length", "0"))
-            if length > 1_000_000:
+            if length > 3_000_000:
                 return await reply("413 Payload Too Large")
-            raw = await asyncio.wait_for(reader.readexactly(length), 10) if length else b""
+            raw = await asyncio.wait_for(reader.readexactly(length), 20) if length else b""
 
             if verb == "GET" and path in ("/", "/index.html"):
                 return await reply("200 OK", PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -139,7 +192,8 @@ class Web:
             if path == "/mcp":
                 if verb != "POST":
                     return await reply("405 Method Not Allowed")
-                out = [r for r in (self.mcp.rpc(m) for m in body) if r] if isinstance(body, list) else self.mcp.rpc(body)
+                out = ([r for r in [await self.mcp.rpc(m) for m in body] if r] if isinstance(body, list)
+                       else await self.mcp.rpc(body))
                 return await reply("200 OK", json.dumps(out).encode()) if out else await reply("202 Accepted")
             if path.startswith("/api/"):
                 out = self.api(verb, path, body if isinstance(body, dict) else {})
