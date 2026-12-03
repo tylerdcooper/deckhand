@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckhand</title>
+<style>
+:root { color-scheme:dark; --bg:#0e0f11; --panel:#16181b; --side:#131518; --line:#2a2c31; --field:#3a3d44; --text:#e8eaed;
+  --muted:#a3a8b0; --amber:#ffb224; --blue:#6cb6ff; --orange:#ff8a3d; --red:#ff6b6b; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Inter, system-ui, sans-serif; }
+h1 { margin:0; font-size:24px; } h2 { margin:0; font-size:20px; } p { margin:0; }
+button, input, select, textarea { font:inherit; color:inherit; }
+button { min-height:44px; padding:0 16px; border-radius:10px; border:1px solid var(--field); background:transparent; cursor:pointer; }
+button:hover { border-color:#6a6e76; } button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+button.primary { background:var(--text); color:var(--bg); border:0; font-weight:600; }
+button.go { background:var(--amber); color:var(--bg); border:0; font-weight:600; }
+button.plain { border:0; text-align:left; }
+button.on { background:#23262b; border-color:#23262b; color:#fff; font-weight:600; }
+button.small { min-height:36px; padding:0 10px; }
+input[type=text], input[type=number], input[type=password], select, textarea { width:100%; min-height:44px; padding:0 12px; border-radius:10px;
+  border:1px solid var(--field); background:var(--bg); }
+textarea { padding:10px 12px; min-height:96px; resize:vertical; line-height:1.4; }
+.mono, textarea.mono, input.mono { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; }
+label { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600; }
+label small, .hint { font-weight:400; color:var(--muted); font-size:12.5px; }
+.cap { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+.muted { color:var(--muted); } .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.col { display:flex; flex-direction:column; gap:12px; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px; padding:12px 24px; border-bottom:1px solid var(--line); }
+header .name { font-size:20px; font-weight:700; }
+.dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; background:#5c6068; }
+.dot.ok { background:var(--blue); } .dot.warn { background:var(--orange); }
+.layout { display:flex; flex-wrap:wrap; min-height:calc(100vh - 69px); }
+.nav { flex:1 1 200px; max-width:250px; padding:20px 14px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:6px; }
+.main { flex:999 1 560px; min-width:0; padding:24px; display:flex; flex-direction:column; gap:20px; }
+.side { flex:1 1 320px; max-width:400px; padding:24px 20px; border-left:1px solid var(--line); background:var(--side); display:flex; flex-direction:column; gap:16px; }
+.page { max-width:1200px; margin:0 auto; padding:28px 24px 48px; display:flex; flex-direction:column; gap:24px; }
+/* The device, drawn to proportions measured from Elgato's top-down product photo (body 600px wide). */
+.deck { width:600px; height:590px; padding:55px 0 0; border-radius:24px; position:relative; display:flex; flex-direction:column; align-items:center;
+  background:linear-gradient(180deg, #2c2f34, #25272b); 
+  box-shadow:inset 0 1px 0 #3d4046, inset 0 0 0 1px #1c1d20, 0 20px 44px rgba(0,0,0,.5); }
+.keys { display:grid; grid-template-columns:repeat(4, 80px); column-gap:49px; row-gap:15px; }
+.keys button, .strip button, .knob { padding:0; border:0; min-height:0; }
+/* Key: a lightly rounded glossy cap; the picture fills it almost to the edge. */
+.keys button { width:80px; height:80px; border-radius:9px; position:relative; display:grid; place-items:center; background:#050506;
+  box-shadow:0 0 0 2px #121316, 0 0 0 3px #33363b, 0 2px 5px 3px rgba(0,0,0,.35); }
+.keys img { width:75px; height:75px; display:block; border-radius:6px; background:#000; }
+.keys button::after { content:""; position:absolute; inset:0; border-radius:9px; pointer-events:none;
+  background:linear-gradient(155deg, rgba(255,255,255,.13), rgba(255,255,255,0) 32%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.07); }
+/* Touch strip: one band of black glass, with the lit picture set inside it. */
+.strip { display:flex; justify-content:center; align-items:center; width:522px; height:108px; margin-top:26px; border-radius:3px; position:relative;
+  background:#060607; box-shadow:inset 0 0 0 1px #000, 0 0 0 1px #34373c, inset 0 10px 18px rgba(255,255,255,.025); }
+.strip button { width:117px; height:58.5px; border-radius:0; background:#000; } .strip img { width:117px; height:58.5px; display:block; }
+/* Dials sit in a recessed tray. */
+.knobs { display:grid; grid-template-columns:repeat(4, 129px); justify-content:center; align-items:center; width:522px; height:152px; margin-top:27px;
+  border-radius:38px; background:linear-gradient(180deg, #1b1d20, #202226);
+  box-shadow:inset 0 3px 8px rgba(0,0,0,.6), inset 0 0 0 1px #17181b, 0 1px 0 #34373c; }
+.knobcell { display:flex; flex-direction:column; align-items:center; gap:8px; }
+.knob { width:64px; height:64px; border-radius:50%; position:relative; background:#0b0c0e;
+  box-shadow:0 7px 12px rgba(0,0,0,.65), 0 0 0 1px #050506; }
+/* Seen from above a dial is its brushed-metal top: a dark disc with two soft light wedges. */
+.knob::after { content:""; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
+  background:conic-gradient(from 35deg, #7b8089, #2b2e33 9%, #15161a 22%, #1d1f23 36%, #3a3d43 44%, #6d727b 50%, #2b2e33 59%, #15161a 72%, #1d1f23 86%, #3a3d43 94%, #7b8089);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.10), inset 0 0 6px rgba(0,0,0,.5); }
+.knobcell .row button.small { min-width:30px; min-height:30px; padding:0; border-radius:8px; border-color:#3a3d44; background:#111214; color:var(--text); }
+.deck .sel { outline:3px solid var(--amber) !important; outline-offset:4px; z-index:2; }
+.strip button.sel { outline-offset:-3px; }
+.card { padding:18px; border-radius:14px; background:var(--panel); border:1px solid var(--line); display:flex; flex-direction:column; gap:8px; min-width:0; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; }
+.code { padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line); overflow-x:auto; white-space:nowrap; }
+.notice { padding:12px 16px; border-radius:12px; border:1px solid var(--orange); background:#1c1a17; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.problems { color:var(--orange); font-size:13px; } .problems li { margin-left:18px; }
+.screenrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); }
+.screenrow.cur { border-color:#6a6e76; } .screenrow.warn { border-color:var(--orange); background:#1c1a17; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="name">Deckhand</div>
+  <nav class="row" aria-label="Sections" id="tabs"></nav>
+  <div style="margin-left:auto" class="muted" id="status"></div>
+</header>
+<div id="view"></div>
+<script>
+"use strict";
+// ---------------------------------------------------------------- helpers
+// h() builds DOM nodes; text is always set as text, never as HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else if (k === "checked" || k === "hidden" || k === "disabled" || k === "selected") el[k] = !!v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+async function api(verb, path, body) {
+  const res = await fetch("/api/" + path, { method: verb, headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(path + " " + res.status);
+  return res.json();
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ------------------------------------------------------------------ state
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";  // 1px, so an image is never "broken"
+const TABS = ["Deck", "Screens", "Connections"];
+const S = { tab: TABS.find((t) => "#" + t.toLowerCase() === location.hash) || "Deck", server: null, name: null, work: null, saved: null, sel: { kind: "key", pos: "1" },
+  mode: "edit", faces: { keys: [], segments: [] }, entities: [], problems: [], note: "", pick: null, confirmDelete: null, jsonText: null, jsonProblems: [] };
+const RESERVED = ["do", "turn", "push", "tap", "label", "sub", "icon", "color", "style"];
+const screenInfo = (name) => S.server.screens.find((s) => s.name === name);
+const actionInfo = (name) => S.server.actions.find((a) => a.action === name);
+
+function adopt(name) {            // start editing a screen from the server's copy
+  const info = screenInfo(name);
+  S.name = info ? name : null;
+  S.work = info ? clone(info.data) : null;
+  S.saved = info ? clone(info.data) : null;
+  S.problems = [];
+}
+
+async function poll() {
+  try {
+    const st = await api("GET", "state");
+    const first = !S.server, was = S.server && S.server.current;
+    const text = JSON.stringify(st);
+    S.stateChanged = text !== S.stateText; S.stateText = text;
+    S.server = st;
+    const haKey = st.ha.connected + ":" + st.ha.entities;
+    if (haKey !== S.haKey) { S.haKey = haKey; api("GET", "ha/entities").then((l) => { S.entities = l; }).catch(() => {}); }
+    const dirty = S.work && !same(S.work, S.saved);
+    if (first || st.current !== was || !screenInfo(S.name)) { if (!dirty || !screenInfo(S.name)) adopt(st.current); draw(); }
+    else if (!dirty && screenInfo(S.name) && !same(screenInfo(S.name).data, S.saved)) { adopt(S.name); draw(); }
+    else refresh();
+    S.offline = false;
+  } catch (e) { S.offline = true; statusLine(); }
+}
+
+// ------------------------------------------------------------ deck images
+let renderSeq = 0;
+async function paint() {
+  if (S.tab !== "Deck" || !S.work) return;
+  const seq = ++renderSeq;
+  try {
+    const r = await api("POST", "render", { screen: S.work });
+    if (seq !== renderSeq) return;
+    S.faces = { keys: r.keys, segments: r.segments };   // kept so a rebuilt page shows pictures at once
+    r.keys.forEach((src, i) => { const im = document.getElementById("k" + i); if (im && im.src !== src) im.src = src; });
+    r.segments.forEach((src, i) => { const im = document.getElementById("s" + i); if (im && im.src !== src) im.src = src; });
+  } catch (e) {}
+}
+
+let saveTimer = null;
+function changed() {              // the working copy was edited
+  paint();
+  clearTimeout(saveTimer);
+  S.note = "Saving…"; noteLine();
+  saveTimer = setTimeout(save, 450);
+}
+async function save() {
+  if (!S.work) return;
+  const sent = clone(S.work);
+  try {
+    const r = await api("PUT", "screens/" + encodeURIComponent(S.name), { screen: sent });
+    S.problems = r.problems;
+    if (r.saved) { S.saved = sent; S.note = "Saved, and on the deck"; }
+    else S.note = "Not saved yet";
+  } catch (e) { S.note = "Could not reach Deckhand"; }
+  noteLine();
+}
+function noteLine() {
+  const n = document.getElementById("note"); if (!n) return;
+  n.replaceChildren(h("span", { class: "muted" }, S.note),
+    ...(S.problems.length ? [h("ul", { class: "problems" }, S.problems.map((p) => h("li", {}, p)))] : []));
+}
+
+// -------------------------------------------------------------- top level
+function statusLine() {
+  const el = document.getElementById("status"); if (!el) return;
+  const d = S.server && S.server.deck;
+  el.replaceChildren(S.offline ? h("span", {}, h("span", { class: "dot warn" }), "Deckhand is not running")
+    : d && d.connected ? h("span", {}, h("span", { class: "dot ok" }), "Stream Deck + connected")
+    : h("span", {}, h("span", { class: "dot warn" }), "Stream Deck + not plugged in"));
+}
+function draw() {
+  if (!S.server) return;
+  document.getElementById("tabs").replaceChildren(...TABS.map((t) =>
+    h("button", { class: "plain" + (S.tab === t ? " on" : ""), "aria-current": S.tab === t ? "page" : null,
+      onclick: () => { S.tab = t; history.replaceState(null, "", "#" + t.toLowerCase()); draw(); } }, t)));
+  statusLine();
+  const view = document.getElementById("view");
+  view.replaceChildren(S.tab === "Deck" ? deckTab() : S.tab === "Screens" ? screensTab() : connectionsTab());
+  if (S.tab === "Deck") { paint(); noteLine(); }
+}
+function refresh() {              // light update between polls: no rebuilding of forms being typed in
+  statusLine();
+  if (S.tab === "Deck") paint();
+  else if (S.stateChanged && !["TEXTAREA", "INPUT"].includes(document.activeElement.tagName)) draw();
+}
+
+// ---------------------------------------------------------------- Deck tab
+async function showScreen(name) {
+  S.faces = { keys: [], segments: [] };
+  adopt(name); S.sel = { kind: "key", pos: "1" }; draw();
+  try { await api("POST", "show", { name }); S.server.current = name; } catch (e) {}
+}
+async function createScreen(name) {
+  name = name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  if (!name || screenInfo(name)) return;
+  const data = { screen: name, title: name.charAt(0).toUpperCase() + name.slice(1),
+    keys: { "8": { do: "deck.home" } }, knobs: { "1": { label: "Volume", turn: "audio.volume", push: "audio.mute" } } };
+  await api("PUT", "screens/" + name, { screen: data, show: true });
+  S.server = await api("GET", "state"); adopt(name); draw();
+}
+function newScreenForm() {
+  const input = h("input", { type: "text", placeholder: "Name, e.g. office", "aria-label": "New screen name" });
+  return h("form", { class: "col", style: "gap:6px; margin-top:8px", onsubmit: (e) => { e.preventDefault(); createScreen(input.value); } },
+    input, h("button", { type: "submit" }, "New screen"));
+}
+function press(ev) { api("POST", "input", { event: ev }).then(() => setTimeout(paint, 120)).catch(() => {}); }
+
+function deckTab() {
+  const st = S.server;
+  const nav = h("nav", { class: "nav", "aria-label": "Screens" },
+    h("div", { class: "cap", style: "padding:0 10px 6px" }, "Screens"),
+    st.screens.map((s) => h("button", { class: "plain" + (s.name === S.name ? " on" : ""), onclick: () => showScreen(s.name) },
+      s.title, s.needs_approval ? h("span", { class: "dot warn", style: "margin-left:8px", title: "Needs approval" }) : null)),
+    newScreenForm());
+  if (!S.work) return h("div", { class: "layout" }, nav, h("div", { class: "main" }, h("p", { class: "muted" }, "No screens yet. Create one on the left.")));
+
+  const info = screenInfo(S.name);
+  const edit = S.mode === "edit";
+  const isSel = (kind, pos) => edit && S.sel && S.sel.kind === kind && S.sel.pos === pos;
+  const select = (kind, pos) => { S.sel = { kind, pos }; draw(); };
+  const keys = h("div", { class: "keys" }, [...Array(8)].map((_, i) => h("button", {
+    class: isSel("key", String(i + 1)) ? "sel" : "", "aria-label": "Key " + (i + 1),
+    onclick: () => edit ? select("key", String(i + 1)) : press(["key", i, true]) }, h("img", { id: "k" + i, alt: "", src: S.faces.keys[i] || BLANK }))));
+  const strip = h("div", { class: "strip" }, [...Array(4)].map((_, i) => h("button", {
+    class: isSel("knob", String(i + 1)) ? "sel" : "", "aria-label": "Strip section " + (i + 1),
+    onclick: () => edit ? select("knob", String(i + 1)) : press(["tap", i * 200 + 100, 50]) }, h("img", { id: "s" + i, alt: "", src: S.faces.segments[i] || BLANK }))));
+  const knobs = h("div", { class: "knobs" }, [...Array(4)].map((_, i) => h("div", { class: "knobcell" },
+    h("button", { class: "knob" + (isSel("knob", String(i + 1)) ? " sel" : ""), "aria-label": "Knob " + (i + 1) + (edit ? "" : ", push"),
+      onclick: () => edit ? select("knob", String(i + 1)) : press(["push", i, true]) }),
+    edit ? null : h("div", { class: "row", style: "gap:6px" },
+      h("button", { class: "small", "aria-label": "Turn knob " + (i + 1) + " left", onclick: () => press(["turn", i, -1]) }, "−"),
+      h("button", { class: "small", "aria-label": "Turn knob " + (i + 1) + " right", onclick: () => press(["turn", i, 1]) }, "+")))));
+
+  // Clicking anywhere that is not a control clears the selection, to see the deck as it will look.
+  const clear = (e) => { if (edit && S.sel && !e.target.closest("button, input, select, textarea, a")) { S.sel = null; draw(); } };
+  const main = h("main", { class: "main", onclick: clear },
+    h("div", { class: "row", style: "gap:8px 16px" },
+      h("h1", {}, info ? info.title : S.name),
+      h("div", { class: "row", style: "gap:4px" },
+        h("button", { class: "plain small" + (edit ? " on" : ""), onclick: () => { S.mode = "edit"; draw(); } }, "Edit"),
+        h("button", { class: "plain small" + (!edit ? " on" : ""), onclick: () => { S.mode = "use"; draw(); } }, "Use")),
+      h("div", { class: "muted", style: "font-size:13px" }, edit ? "Click a key, a strip section or a knob to change it."
+        : "Click to press. Use − and + to turn a knob.")),
+    info && info.needs_approval ? h("div", { class: "notice" }, h("div", {}, "This screen has commands waiting for your approval, so those keys are locked."),
+      h("button", { class: "small", onclick: () => { S.tab = "Screens"; S.pick = S.name; draw(); } }, "Review")) : null,
+    h("div", { style: "overflow-x:auto; padding:8px 0" }, h("div", { class: "deck", style: "margin:0 auto" }, keys, strip, knobs)),
+    h("div", { id: "note", "aria-live": "polite" }));
+  return h("div", { class: "layout" }, nav, main, edit ? inspector() : null);
+}
+
+// --------------------------------------------------------------- inspector
+function field(labelText, control, hint) {
+  return h("label", {}, labelText, control, hint ? h("small", {}, hint) : null);
+}
+function options(list, current, blank) {
+  return [h("option", { value: "" }, blank), ...list.map((v) => h("option", { value: v, selected: v === current }, v))];
+}
+function inspector() {
+  if (!S.sel) return h("aside", { class: "side", "aria-label": "Selected control" },
+    h("div", {}, h("div", { class: "cap" }, "Nothing selected"),
+      h("p", { class: "muted", style: "margin-top:6px" }, "Click a key, a strip section or a knob to change it.")));
+  const { kind, pos } = S.sel;
+  const group = kind === "key" ? "keys" : "knobs";
+  const item = (S.work[group] && S.work[group][pos]) || {};
+  const set = (name, value, rebuild) => {
+    S.work[group] = S.work[group] || {};
+    const it = S.work[group][pos] = S.work[group][pos] || {};
+    if (value === "" || value == null || (Array.isArray(value) && !value.length)) delete it[name]; else it[name] = value;
+    if (!Object.keys(it).length) delete S.work[group][pos];
+    changed(); if (rebuild) draw();
+  };
+  const usable = (need) => S.server.actions.filter((a) => need.some((n) => a.use.includes(n))).map((a) => a.action);
+  const actionSelect = (name, label, need) => {
+    const a = actionInfo(item[name]);
+    return field(label, h("select", { onchange: (e) => set(name, e.target.value, true) }, options(usable(need), item[name], "Nothing")),
+      a ? a.does : null);
+  };
+  const st = S.server;
+  const fields = kind === "key" ? ["do"] : ["turn", "push", "tap"];
+  const lists = { device: [...st.outputs, ...st.inputs].map((d) => d.name), agent: st.agents.map((a) => a.title),
+    screen: st.screens.map((s) => s.name) };
+  const paramField = (name, hint) => {
+    const v = item[name];
+    if (name === "color") return null;                       // shown under Look
+    if (name === "items") return field("Items, one per line", h("textarea", {
+      value: Array.isArray(v) ? v.map((x) => typeof x === "string" ? x : (x.label || x.value || "")).join("\n") : "",
+      oninput: (e) => set("items", e.target.value.split("\n").map((l) => l.trim()).filter(Boolean)) }), hint);
+    if (["step", "every", "seat"].includes(name)) return field(name, h("input", { type: "number", min: "1", value: v == null ? "" : v,
+      oninput: (e) => set(name, e.target.value === "" ? "" : Number(e.target.value)) }), hint);
+    if (name === "entity") {
+      const domains = [...new Set(fields.flatMap((f) => (actionInfo(item[f]) || {}).domains || []))];
+      const list = S.entities.filter((e) => !domains.length || domains.includes(e.entity.split(".")[0]));
+      return field("Device", [h("input", { type: "text", class: "mono", value: v || "", list: "dl-entity", placeholder: "light.office_desk",
+        oninput: (e) => set(name, e.target.value) }),
+        h("datalist", { id: "dl-entity" }, list.map((e) => h("option", { value: e.entity }, e.name + (e.area ? " · " + e.area : ""))))],
+        !st.ha.connected ? "Connect Home Assistant under Connections to pick from your devices."
+          : list.length + " to choose from. Type a name or room to search.");
+    }
+    if (name === "data") return field("Service data (JSON)", h("textarea", { class: "mono", value: v ? JSON.stringify(v) : "",
+      oninput: (e) => { try { set("data", e.target.value.trim() ? JSON.parse(e.target.value) : ""); } catch (err) {} } }), hint);
+    if (name === "screen") return field("screen", h("select", { onchange: (e) => set(name, e.target.value) }, options(lists.screen, v, "Choose")), hint);
+    const id = "dl-" + name;
+    return field(name, [h("input", { type: "text", class: ["cmd", "items_cmd"].includes(name) ? "mono" : "", value: v || "",
+      list: lists[name] ? id : null, oninput: (e) => set(name, e.target.value) }),
+      lists[name] ? h("datalist", { id }, lists[name].map((x) => h("option", { value: x }))) : null], hint);
+  };
+  const params = {};
+  for (const f of fields) Object.assign(params, (actionInfo(item[f]) || {}).params || {});
+  const extra = Object.keys(item).filter((k) => !RESERVED.includes(k) && !(k in params));
+
+  return h("aside", { class: "side", "aria-label": "Selected control" },
+    h("div", {}, h("div", { class: "cap", style: "color:var(--amber)" }, "Selected"),
+      h("h2", {}, (kind === "key" ? "Key " : "Knob ") + pos)),
+    kind === "key" ? actionSelect("do", "When I press it", ["key"])
+      : [actionSelect("turn", "When I turn it", ["knob turn"]), actionSelect("push", "When I push it", ["knob push", "key"]),
+         actionSelect("tap", "When I tap the strip above it", ["knob push", "key"])],
+    Object.entries(params).map(([n, hint]) => paramField(n, hint)),
+    extra.length ? h("p", { class: "hint" }, "Also set in the file: " + extra.join(", ")) : null,
+    h("div", { class: "col", style: "border-top:1px solid var(--line); padding-top:16px" },
+      h("div", { style: "font-weight:600" }, kind === "key" ? "Look" : "On the strip"),
+      field("Label", h("input", { type: "text", value: item.label || "", placeholder: "Automatic", oninput: (e) => set("label", e.target.value) })),
+      kind === "key" ? [
+        field("Second line", h("input", { type: "text", value: item.sub || "", placeholder: "Automatic", oninput: (e) => set("sub", e.target.value) })),
+        field("Icon", h("select", { onchange: (e) => set("icon", e.target.value) }, options(Object.keys(st.icons).sort(), item.icon, "Automatic"))),
+        field("Style", h("select", { onchange: (e) => set("style", e.target.value) }, options(["plain", "solid", "dim"], item.style, "Automatic"))),
+      ] : null,
+      field("Color", h("select", { onchange: (e) => set("color", e.target.value) }, options(Object.keys(st.colors), item.color, "Automatic")))),
+    Object.keys(item).length ? h("button", { onclick: () => { delete S.work[group][pos]; changed(); draw(); } },
+      kind === "key" ? "Clear this key" : "Clear this knob") : null);
+}
+
+// ------------------------------------------------------------- Screens tab
+function screensTab() {
+  const st = S.server;
+  const pick = screenInfo(S.pick) || screenInfo(st.current) || st.screens[0];
+  if (pick && S.jsonFor !== pick.name) { S.jsonFor = pick.name; S.jsonText = JSON.stringify(pick.data, null, 2); S.jsonProblems = []; S.confirmDelete = null; }
+  const names = st.screens.map((s) => s.name);
+  const move = (i, d) => { const o = names.slice(); const [x] = o.splice(i, 1); o.splice(i + d, 0, x);
+    api("POST", "settings", { order: o }).then(poll); };
+  const uses = (s) => { const n = Object.keys(s.data.keys || {}).length, k = Object.keys(s.data.knobs || {}).length;
+    return n + (n === 1 ? " key, " : " keys, ") + k + (k === 1 ? " knob" : " knobs") + (s.commands.length ? ", " + s.commands.length + (s.commands.length === 1 ? " command" : " commands") : ""); };
+  const list = h("main", { class: "main" },
+    h("div", {}, h("h1", {}, "Screens"), h("p", { class: "muted" }, "Each screen is one file in ~/.config/deckhand/screens. Swiping the strip moves through them in this order.")),
+    h("div", { class: "col", style: "gap:8px" }, st.screens.map((s, i) => h("div", { class: "screenrow" + (pick && s.name === pick.name ? " cur" : "") + (s.needs_approval ? " warn" : "") },
+      h("button", { class: "plain", style: "flex:1 1 200px; padding:0", onclick: () => { S.pick = s.name; draw(); } },
+        h("div", { style: "font-size:15px; font-weight:600" }, s.title), h("div", { class: "hint" }, uses(s))),
+      h("div", { style: "flex:0 0 150px; font-size:13px; font-weight:600; color:" + (s.needs_approval ? "var(--orange)" : s.name === st.current ? "var(--blue)" : "var(--text)") },
+        s.needs_approval ? "Needs approval" : s.name === st.current ? "On the deck now" : "Ready"),
+      h("button", { class: "small", disabled: i === 0, "aria-label": "Move " + s.title + " earlier", onclick: () => move(i, -1) }, "↑"),
+      h("button", { class: "small", disabled: i === names.length - 1, "aria-label": "Move " + s.title + " later", onclick: () => move(i, 1) }, "↓")))),
+    h("div", { style: "max-width:320px" }, newScreenForm()));
+  if (!pick) return h("div", { class: "layout" }, list);
+
+  const saveJson = async () => {
+    let data; try { data = JSON.parse(S.jsonText); } catch (e) { S.jsonProblems = ["This is not valid JSON: " + e.message]; return draw(); }
+    if (!data || data.screen !== pick.name) { S.jsonProblems = ['"screen" must stay "' + pick.name + '"']; return draw(); }
+    const r = await api("PUT", "screens/" + encodeURIComponent(pick.name), { screen: data });
+    S.jsonProblems = r.problems;
+    await poll();
+    if (r.saved) { S.jsonFor = null; if (S.name === pick.name) adopt(S.name); }
+    draw();
+  };
+  const side = h("aside", { class: "side", style: "max-width:520px; flex-basis:420px", "aria-label": "Selected screen" },
+    h("div", {}, pick.needs_approval ? h("div", { class: "cap", style: "color:var(--orange)" }, "Needs your approval") : null, h("h2", {}, pick.title)),
+    pick.commands.length ? [
+      h("div", { style: "font-weight:600" }, pick.needs_approval ? "If you approve, it will be able to run" : "Approved to run"),
+      pick.commands.map((c) => h("div", { class: "card", style: "padding:12px 14px; background:var(--bg)" },
+        h("div", { class: "hint" }, c.where), h("div", { class: "mono", style: "overflow-x:auto; white-space:nowrap" }, c.cmd))),
+      pick.needs_approval ? h("p", { class: "hint" }, "Those keys stay locked until you approve. If a command changes later, the screen comes back here.") : null,
+    ] : h("p", { class: "muted" }, "This screen runs no commands, so it needs no approval."),
+    h("div", { class: "row" },
+      pick.needs_approval ? h("button", { class: "go", onclick: () => api("POST", "approve", { name: pick.name }).then(poll).then(draw) }, "Approve") : null,
+      h("button", { onclick: () => { S.tab = "Deck"; showScreen(pick.name); } }, "Open in editor"),
+      S.confirmDelete === pick.name
+        ? h("button", { style: "border-color:var(--red); color:var(--red)", onclick: () => api("DELETE", "screens/" + encodeURIComponent(pick.name)).then(() => { S.pick = null; S.jsonFor = null; return poll(); }).then(draw) }, "Really delete")
+        : h("button", { onclick: () => { S.confirmDelete = pick.name; draw(); } }, "Delete")),
+    field("The file", h("textarea", { class: "mono", style: "min-height:300px", spellcheck: "false", value: S.jsonText,
+      oninput: (e) => { S.jsonText = e.target.value; } })),
+    S.jsonProblems.length ? h("ul", { class: "problems" }, S.jsonProblems.map((p) => h("li", {}, p))) : null,
+    h("div", { class: "row" }, h("button", { onclick: saveJson }, "Save file")));
+  return h("div", { class: "layout" }, list, side);
+}
+
+// --------------------------------------------------------- Connections tab
+function haCard(ha) {
+  const head = (ok) => h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot" + (ok ? " ok" : ha.error ? " warn" : "") }), "Home Assistant");
+  if (ha.connected) return h("div", { class: "card" }, head(true),
+    h("div", { style: "font-weight:600" }, "Connected · " + ha.entities + " devices and helpers"),
+    h("div", { class: "hint" }, ha.url),
+    ha.areas.length ? h("div", { class: "hint" }, "Rooms: " + ha.areas.map((a) => a.name + " (" + a.entities + ")").join(", ")) : null,
+    h("div", { class: "row" }, h("button", { class: "small", onclick: () => api("POST", "ha", { forget: true }).then(poll).then(draw) }, "Disconnect")));
+  const url = h("input", { type: "text", placeholder: "http://homeassistant.local:8123", value: ha.url || "", autocomplete: "off" });
+  const token = h("input", { type: "password", placeholder: ha.configured ? "Saved. Paste a new one to replace it" : "Paste token", autocomplete: "off" });
+  return h("div", { class: "card", style: "grid-column:span 2" }, head(false),
+    h("div", { style: "font-weight:600" }, ha.configured ? "Not connected" : "Not set up"),
+    ha.error ? h("div", { class: "problems" }, "Problem: " + ha.error) : null,
+    h("div", { class: "hint" }, "In Home Assistant, open your profile, then Security, and create a long-lived access token. It is stored only on this computer."),
+    h("form", { class: "row", style: "align-items:flex-end", onsubmit: (e) => { e.preventDefault();
+        if (url.value.trim() && token.value.trim()) api("POST", "ha", { url: url.value, token: token.value }).then(() => setTimeout(() => poll().then(draw), 1500)); } },
+      h("div", { style: "flex:1 1 220px" }, field("Address", url)), h("div", { style: "flex:1 1 220px" }, field("Access token", token)),
+      h("button", { class: "primary", type: "submit" }, "Connect"),
+      ha.configured ? h("button", { type: "button", onclick: () => api("POST", "ha", { forget: true }).then(poll).then(draw) }, "Forget") : null));
+}
+
+function connectionsTab() {
+  const st = S.server;
+  const card = (ok, name, status, ...body) => h("div", { class: "card" },
+    h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot" + (ok ? " ok" : "") }), name),
+    h("div", { style: "font-weight:600" }, status), ...body);
+  const cmd = "claude mcp add --transport http deckhand http://localhost:" + st.port + "/mcp";
+  const cur = (l) => (l.find((d) => d.current) || {}).name || "none";
+  return h("div", { class: "page" },
+    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "muted" }, "What the deck can control, and how agents reach it. Everything here stays on this computer.")),
+    h("div", { class: "cap" }, "The deck can control"),
+    h("div", { class: "grid" },
+      card(st.deck.connected, "Stream Deck +", st.deck.connected ? "Connected" : "Not plugged in",
+        st.deck.connected ? h("div", { class: "hint" }, "Serial " + st.deck.serial + " · firmware " + st.deck.firmware) : null,
+        field("Brightness", h("input", { type: "range", min: "5", max: "100", value: st.brightness, style: "accent-color:var(--amber)",
+          onchange: (e) => api("POST", "settings", { brightness: Number(e.target.value) }) }))),
+      card(st.outputs.length > 0, "Sound", st.outputs.length + " outputs, " + st.inputs.length + " microphones",
+        h("div", { class: "hint" }, "Playing through " + cur(st.outputs)), h("div", { class: "hint" }, "Listening on " + cur(st.inputs)),
+        h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound")),
+      card(!!st.media.player, "Media player", st.media.player ? st.media.player + (st.media.playing ? " is playing" : " is paused") : "None found",
+        h("div", { class: "hint" }, "Play, pause, next and previous go to whichever player is active.")),
+      card(st.herdr && st.agents.length > 0, "herdr", !st.herdr ? "Not installed" : st.agents.length + (st.agents.length === 1 ? " agent running" : " agents running"),
+        st.agents.map((a) => h("div", { class: "hint" }, a.title + " · " + a.status))),
+      haCard(st.ha)),
+    h("div", { class: "cap" }, "Agents can reach the deck"),
+    h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill, minmax(360px, 1fr))" },
+      card(true, "Agents on this computer", "Ready",
+        h("div", { class: "hint" }, "Claude Code and anything else running here can read the catalog and write screens. Run this once:"),
+        h("div", { class: "code mono" }, cmd),
+        h("div", { class: "row" }, h("button", { class: "small", onclick: (e) => navigator.clipboard.writeText(cmd).then(() => { e.target.textContent = "Copied"; }) }, "Copy")),
+        h("div", { class: "hint" }, "Agents cannot approve commands or press keys."))),
+    h("div", { class: "cap" }, "Not built yet"),
+    h("p", { class: "muted" }, "Rex, and reaching the deck from cloud agents through uffdahub."));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.tab === "Deck" && S.sel && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) { S.sel = null; draw(); }
+});
+poll().then(() => setInterval(poll, 1000));
+</script>
+</body>
+</html>

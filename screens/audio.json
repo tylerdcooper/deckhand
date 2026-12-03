@@ -1,0 +1,20 @@
+{
+  "screen": "audio",
+  "title": "Audio",
+  "keys": {
+    "1": { "do": "audio.mic_mute" },
+    "2": { "do": "audio.output", "device": "Audioengine", "label": "Speakers" },
+    "3": { "do": "audio.output", "device": "Built-in", "label": "Built-in", "icon": "laptop" },
+    "4": { "do": "audio.output", "device": "CalDigit", "label": "CalDigit", "icon": "headphones" },
+    "5": { "do": "media.previous" },
+    "6": { "do": "media.play_pause" },
+    "7": { "do": "media.next" },
+    "8": { "do": "audio.output", "device": "JBL", "label": "JBL Bar", "icon": "soundbar" }
+  },
+  "knobs": {
+    "1": { "label": "Volume", "turn": "audio.volume", "push": "audio.mute" },
+    "2": { "label": "Mic", "turn": "audio.mic_gain", "push": "audio.mic_mute" },
+    "3": { "label": "App", "turn": "audio.app_volume", "push": "audio.next_app" },
+    "4": { "label": "Input", "turn": "audio.browse_inputs", "push": "audio.use_input" }
+  }
+}

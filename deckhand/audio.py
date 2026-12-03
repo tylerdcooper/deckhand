@@ -1,0 +1,131 @@
+"""PipeWire / PulseAudio state and control through pactl."""
+import asyncio
+import json
+import re
+
+
+async def _run(*args):
+    proc = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await proc.communicate()
+    return out.decode(errors="replace")
+
+
+async def _json(*args):
+    try:
+        return json.loads(await _run("pactl", "-f", "json", *args))
+    except (json.JSONDecodeError, FileNotFoundError):
+        return []
+
+
+def _percent(volume):
+    vals = [int(str(ch.get("value_percent", "0")).rstrip("%") or 0) for ch in (volume or {}).values()]
+    return max(vals) if vals else 0
+
+
+def short_name(description):
+    """'CalDigit TS4 Audio - Rear Analog Stereo' -> 'CalDigit TS4 Audio - Rear'."""
+    return re.sub(r"\s+(Analog|Digital)\s+(Stereo|Mono|Surround.*)(\s*\(.*\))?$", "", description or "").strip()
+
+
+class Device:
+    def __init__(self, raw):
+        self.name = raw["name"]
+        self.description = raw.get("description") or self.name
+        self.label = short_name(self.description)
+        self.volume = _percent(raw.get("volume"))
+        self.muted = bool(raw.get("mute"))
+
+    def matches(self, needle):
+        needle = (needle or "").lower()
+        return bool(needle) and (needle in self.name.lower() or needle in self.description.lower())
+
+
+class App:
+    def __init__(self, raw):
+        props = raw.get("properties", {})
+        self.index = raw["index"]
+        self.label = props.get("application.name") or props.get("media.name") or f"Stream {self.index}"
+        self.volume = _percent(raw.get("volume"))
+        self.muted = bool(raw.get("mute"))
+
+
+class Audio:
+    def __init__(self):
+        self.outputs, self.inputs, self.apps = [], [], []
+        self.default_output = self.default_input = None
+
+    async def refresh(self):
+        sinks, sources, streams, info = await asyncio.gather(
+            _json("list", "sinks"), _json("list", "sources"), _json("list", "sink-inputs"), _json("info"))
+        self.outputs = [Device(s) for s in sinks]
+        self.inputs = [Device(s) for s in sources
+                       if s.get("properties", {}).get("device.class") != "monitor"
+                       and not s["name"].endswith(".monitor")]
+        self.apps = [App(s) for s in streams]
+        info = info if isinstance(info, dict) else {}
+        self.default_output = info.get("default_sink_name")
+        self.default_input = info.get("default_source_name")
+
+    # lookups -----------------------------------------------------------
+    def output(self, needle=None):
+        if needle:
+            return next((d for d in self.outputs if d.matches(needle)), None)
+        return next((d for d in self.outputs if d.name == self.default_output), None)
+
+    def input(self, needle=None):
+        if needle:
+            return next((d for d in self.inputs if d.matches(needle)), None)
+        return next((d for d in self.inputs if d.name == self.default_input), None)
+
+    # changes (each also updates the local copy so the deck redraws at once) --
+    async def _set_volume(self, kind, dev, percent):
+        dev.volume = max(0, min(100, int(percent)))
+        await _run("pactl", f"set-{kind}-volume", dev.name, f"{dev.volume}%")
+
+    async def change_output_volume(self, delta):
+        dev = self.output()
+        if dev:
+            await self._set_volume("sink", dev, dev.volume + delta)
+
+    async def change_input_volume(self, delta):
+        dev = self.input()
+        if dev:
+            await self._set_volume("source", dev, dev.volume + delta)
+
+    async def toggle_output_mute(self):
+        dev = self.output()
+        if dev:
+            dev.muted = not dev.muted
+            await _run("pactl", "set-sink-mute", dev.name, "1" if dev.muted else "0")
+
+    async def toggle_input_mute(self):
+        dev = self.input()
+        if dev:
+            dev.muted = not dev.muted
+            await _run("pactl", "set-source-mute", dev.name, "1" if dev.muted else "0")
+
+    async def use_output(self, dev):
+        self.default_output = dev.name
+        await _run("pactl", "set-default-sink", dev.name)
+
+    async def use_input(self, dev):
+        self.default_input = dev.name
+        await _run("pactl", "set-default-source", dev.name)
+
+    async def change_app_volume(self, app, delta):
+        app.volume = max(0, min(100, app.volume + delta))
+        await _run("pactl", "set-sink-input-volume", str(app.index), f"{app.volume}%")
+
+    async def watch(self, on_change):
+        """Call on_change() whenever something audio-related changes. Runs forever."""
+        while True:
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "pactl", "subscribe", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                async for line in proc.stdout:
+                    if any(w in line for w in (b"sink", b"source", b"server")):
+                        on_change()
+            except (OSError, asyncio.IncompleteReadError):
+                pass
+            await asyncio.sleep(2)
