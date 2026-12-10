@@ -16,6 +16,7 @@ from .schema import IMAGE_OK
 from .mcp import NAME_OK, Server as Mcp
 
 PAGE = Path(__file__).resolve().parent / "web" / "index.html"
+ICONS = Path(__file__).resolve().parent / "icons"
 
 
 @functools.lru_cache(maxsize=512)
@@ -188,6 +189,8 @@ class Web:
 
             if verb == "GET" and path in ("/", "/index.html"):
                 return await reply("200 OK", PAGE.read_bytes(), "text/html; charset=utf-8")
+            if verb == "GET" and path in ("/icons/deckhand.svg", "/icons/logo-d.svg", "/icons/logo-d-light.svg"):
+                return await reply("200 OK", (ICONS / path.rsplit("/", 1)[1]).read_bytes(), "image/svg+xml")
             if verb == "GET" and path == "/mcp":
                 return await reply("405 Method Not Allowed")
             if verb != "GET" and "application/json" not in headers.get("content-type", ""):

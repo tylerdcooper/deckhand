@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deckhand</title>
+<link rel="icon" type="image/svg+xml" href="/icons/deckhand.svg">
 <style>
 :root { color-scheme:dark; --bg:#0e0f11; --panel:#16181b; --side:#131518; --line:#2a2c31; --field:#3a3d44; --text:#e8eaed;
   --muted:#a3a8b0; --amber:#ffb224; --blue:#6cb6ff; --orange:#ff8a3d; --red:#ff6b6b; }
@@ -28,7 +29,8 @@ label small, .hint { font-weight:400; color:var(--muted); font-size:12.5px; }
 .muted { color:var(--muted); } .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .col { display:flex; flex-direction:column; gap:12px; }
 header { display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px; padding:12px 24px; border-bottom:1px solid var(--line); }
-header .name { font-size:20px; font-weight:700; }
+header .name { margin:0; line-height:0; }
+header .name img { display:block; height:32px; width:auto; }
 .dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; background:#5c6068; }
 .dot.ok { background:var(--blue); } .dot.warn { background:var(--orange); }
 .layout { display:flex; flex-wrap:wrap; min-height:calc(100vh - 69px); }
@@ -84,7 +86,7 @@ details summary { cursor:pointer; font-weight:600; min-height:44px; display:flex
 </head>
 <body>
 <header>
-  <div class="name">Deckhand</div>
+  <h1 class="name"><img src="/icons/logo-d.svg" alt="Deckhand" width="135" height="32"></h1>
   <nav class="row" aria-label="Sections" id="tabs"></nav>
   <div style="margin-left:auto" class="muted" id="status"></div>
 </header>
