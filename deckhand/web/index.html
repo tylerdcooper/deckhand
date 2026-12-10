@@ -10,7 +10,19 @@
 :root { color-scheme:dark; --bg:#0e0f11; --panel:#16181b; --side:#131518; --line:#2a2c31; --field:#3a3d44; --text:#e8eaed;
   --muted:#a3a8b0; --amber:#ffb224; --blue:#6cb6ff; --orange:#ff8a3d; --red:#ff6b6b; }
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Inter, system-ui, sans-serif; }
+html, body { height:100%; }
+/* The window itself never scrolls: the header stays put and each column scrolls on its own. */
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Inter, system-ui, sans-serif;
+  display:flex; flex-direction:column; overflow:hidden; }
+header, #banner { flex:none; }
+#view { flex:1 1 auto; min-height:0; overflow-y:auto; }
+/* Thin scrollbars: a slim rounded thumb, no track or arrows; a little wider under the pointer. */
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-button { display:none; }
+::-webkit-scrollbar-thumb { background:#3a3d44; background-clip:padding-box; border:3px solid transparent; border-radius:10px; }
+::-webkit-scrollbar-thumb:hover { background-color:#5a5e66; border-width:2px; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width:thin; scrollbar-color:#3a3d44 transparent; } }
 h1 { margin:0; font-size:24px; } h2 { margin:0; font-size:20px; } p { margin:0; }
 button, input, select, textarea { font:inherit; color:inherit; }
 button { min-height:44px; padding:0 16px; border-radius:10px; border:1px solid var(--field); background:transparent; cursor:pointer; }
@@ -34,7 +46,12 @@ header .name { margin:0; line-height:0; }
 header .name img { display:block; height:32px; width:auto; }
 .dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; background:#5c6068; }
 .dot.ok { background:var(--blue); } .dot.warn { background:var(--orange); }
-.layout { display:flex; flex-wrap:wrap; min-height:calc(100vh - 69px); }
+.layout { display:flex; flex-wrap:wrap; min-height:100%; }
+@media (min-width:1100px) {
+  .layout { flex-wrap:nowrap; height:100%; min-height:0; }
+  .layout > * { overflow-y:auto; min-height:0; }
+  .layout > * > * { flex-shrink:0; }   /* a column scrolls; what is in it keeps its size */
+}
 .nav { flex:1 1 200px; max-width:250px; padding:20px 14px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:6px; }
 .main { flex:999 1 560px; min-width:0; padding:24px; display:flex; flex-direction:column; gap:20px; }
 .side { flex:1 1 320px; max-width:400px; padding:24px 20px; border-left:1px solid var(--line); background:var(--side); display:flex; flex-direction:column; gap:16px; }
