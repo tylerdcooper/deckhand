@@ -32,7 +32,7 @@ button.go { background:var(--amber); color:var(--bg); border:0; font-weight:600;
 button.plain { border:0; text-align:left; }
 button.on { background:#23262b; border-color:#23262b; color:#fff; font-weight:600; }
 button.small { min-height:36px; padding:0 10px; }
-input[type=text], input[type=number], input[type=password], select, textarea { width:100%; min-height:44px; padding:0 12px; border-radius:10px;
+input[type=text], input[type=search], input[type=number], input[type=password], select, textarea { width:100%; min-height:44px; padding:0 12px; border-radius:10px;
   border:1px solid var(--field); background:var(--bg); }
 textarea { padding:10px 12px; min-height:96px; resize:vertical; line-height:1.4; }
 .mono, textarea.mono, input.mono { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; }
@@ -92,6 +92,12 @@ header .name img { display:block; height:32px; width:auto; }
 @media (max-width:700px) { .grid > .card { grid-column:auto !important; } }
 .code { padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line); overflow-x:auto; white-space:nowrap; }
 .notice { padding:12px 16px; border-radius:12px; border:1px solid var(--orange); background:#1c1a17; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.iconpicker { max-height:340px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding-right:4px; }
+.icongroup { display:flex; flex-direction:column; gap:6px; }
+.icongrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(44px, 1fr)); gap:4px; }
+.iconbtn { min-height:44px; padding:0; display:grid; place-items:center; border-color:transparent; background:#111214; }
+.iconbtn.on { background:var(--amber); color:var(--bg); }
+.ico { display:inline-grid; place-items:center; flex:none; }
 .problems { color:var(--orange); font-size:13px; } .problems li { margin-left:18px; }
 .screenrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); }
 .screenrow.cur { border-color:#6a6e76; } .screenrow.warn { border-color:var(--orange); background:#1c1a17; }
@@ -142,7 +148,7 @@ const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 const TABS = ["Deck", "Screens", "Connections"];
 const S = { tab: TABS.find((t) => "#" + t.toLowerCase() === location.hash) || "Deck", server: null, name: null, work: null, saved: null, sel: { kind: "key", pos: "1" },
   mode: "edit", faces: { keys: [], segments: [] }, entities: [], feeds: [], problems: [], note: "", pick: null, confirmDelete: null, jsonText: null, jsonProblems: [] };
-const RESERVED = ["do", "hold", "confirm", "turn", "push", "tap", "swipe_up", "swipe_down", "label", "sub", "icon", "color", "style", "image"];
+const RESERVED = ["do", "hold", "confirm", "turn", "push", "tap", "swipe_up", "swipe_down", "label", "sub", "icon", "icon_only", "color", "style", "image"];
 const slug = (t) => t.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 function ago(when) {
   const s = Date.now() / 1000 - when;
@@ -321,7 +327,7 @@ function deckTab() {
   const info = screenInfo(S.name);
   const edit = S.mode === "edit";
   const isSel = (kind, pos) => edit && S.sel && S.sel.kind === kind && S.sel.pos === pos;
-  const select = (kind, pos) => { S.sel = { kind, pos }; draw(); };
+  const select = (kind, pos) => { S.sel = { kind, pos }; S.iconPicker = false; draw(); };
   const swap = (a, b) => { const g = S.work.keys = S.work.keys || {}; const x = g[a], y = g[b];
     if (y) g[a] = y; else delete g[a]; if (x) g[b] = x; else delete g[b];
     [S.faces.keys[a - 1], S.faces.keys[b - 1]] = [S.faces.keys[b - 1], S.faces.keys[a - 1]];
@@ -363,6 +369,36 @@ function deckTab() {
 }
 
 // --------------------------------------------------------------- inspector
+// An icon drawn the same way the deck draws it: one stroked path on a 24x24 grid.
+function iconSvg(name, size) {
+  const span = h("span", { class: "ico", "aria-hidden": "true" });
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="${S.server.icons[name] || ""}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return span;
+}
+function iconField(item, set) {
+  const current = h("div", { class: "row", style: "align-items:center; flex-wrap:nowrap" },
+    item.icon ? iconSvg(item.icon, 32) : null,
+    h("span", { style: "flex:1; min-width:0" }, item.icon || "Automatic"),
+    h("button", { type: "button", class: "small", onclick: () => { S.iconPicker = !S.iconPicker; draw(); } }, S.iconPicker ? "Close" : "Choose"),
+    item.icon ? h("button", { type: "button", class: "small", onclick: () => { S.iconPicker = false; set("icon", "", true); } }, "Automatic") : null);
+  if (!S.iconPicker) return h("div", { class: "col", style: "gap:6px" }, h("div", { style: "font-weight:500" }, "Icon"), current);
+  const groups = S.server.icon_groups && S.server.icon_groups.length ? S.server.icon_groups : [["Icons", Object.keys(S.server.icons).sort()]];
+  const sections = groups.map(([title, names]) => h("div", { class: "icongroup" },
+    h("div", { class: "cap" }, title),
+    h("div", { class: "icongrid" }, names.map((n) => h("button", { type: "button", class: "iconbtn" + (n === item.icon ? " on" : ""), title: n, "data-name": n,
+      "aria-label": n, onclick: () => { S.iconPicker = false; set("icon", n, true); } }, iconSvg(n, 28))))));
+  const search = h("input", { type: "search", placeholder: "Search icons, e.g. headphones", "aria-label": "Search icons", oninput: (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const sec of sections) {
+      let shown = 0;
+      for (const b of sec.querySelectorAll(".iconbtn")) { const hit = !q || b.dataset.name.includes(q); b.hidden = !hit; shown += hit; }
+      sec.hidden = !shown;
+    } } });
+  setTimeout(() => search.focus());
+  return h("div", { class: "col", style: "gap:6px" }, h("div", { style: "font-weight:500" }, "Icon"), current, search,
+    h("div", { class: "iconpicker" }, sections));
+}
+
 function field(labelText, control, hint) {
   return h("label", {}, labelText, control, hint ? h("small", {}, hint) : null);
 }
@@ -506,7 +542,9 @@ function inspector() {
       field("Label", h("input", { type: "text", value: item.label || "", placeholder: "Automatic", oninput: (e) => set("label", e.target.value) })),
       kind === "key" ? [
         field("Second line", h("input", { type: "text", value: item.sub || "", placeholder: "Automatic", oninput: (e) => set("sub", e.target.value) })),
-        field("Icon", h("select", { onchange: (e) => set("icon", e.target.value) }, options(Object.keys(st.icons).sort(), item.icon, "Automatic"))),
+        iconField(item, set),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!item.icon_only, onchange: (e) => set("icon_only", e.target.checked, true) }),
+          "Just the icon, big, with no words"),
         field("Picture instead of an icon", [h("div", { class: "row" },
           h("select", { style: "flex:1 1 140px", "aria-label": "Picture", onchange: (e) => set("image", e.target.value, true) }, options(st.images, item.image, "None")),
           h("button", { type: "button", onclick: () => file.click() }, "Upload"), file)], "A picture fills the key; the label sits on a band at the bottom."),

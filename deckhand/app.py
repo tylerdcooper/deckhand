@@ -437,6 +437,8 @@ class App:
         hint = self._hints.get(slot)
         if hint and time.monotonic() < hint[1]:
             face["sub"] = hint[0]
+        if item.get("icon_only") and face.get("icon") and not face.get("image"):
+            face["icon_only"] = True
         return face
 
     def _segment(self, item):

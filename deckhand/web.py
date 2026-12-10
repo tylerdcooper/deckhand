@@ -58,7 +58,7 @@ class Web:
             "auto_shown": bool(app._auto_to) and app._auto_to == app.shown_name(),
             "screens": [self._screen_info(n, d) for n, d in app.screens],
             "deleted": history.deleted([n for n, _ in app.screens]),
-            "actions": catalog(), "strips": strip_catalog(), "icons": render.ICONS, "colors": render.COLORS,
+            "actions": catalog(), "strips": strip_catalog(), "icons": render.ICONS, "icon_groups": render.ICON_GROUPS, "colors": render.COLORS,
             "images": app.images(),
             "settings": {k: app.config.get(k) for k in ("sleep_minutes", "sleep_on_lock", "auto_switch", "on_plug")},
             "asleep": app.asleep,

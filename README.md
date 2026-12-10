@@ -145,6 +145,8 @@ second of a file changing. A small example:
 
 Keys are numbered 1–4 on the top row and 5–8 on the bottom; knobs 1–4 from left to right. Actions
 fill in their own icon, label and live state, so `label` and `icon` are only needed to override them.
+Add `"icon_only": true` for one big icon with no words. There are almost 300 icons; the app's
+icon picker shows them all, grouped and searchable.
 `deckhand --check file.json` checks a screen before you save it.
 
 Every change, by you or by an agent, keeps the previous version in `~/.config/deckhand/history/`.
@@ -221,7 +223,7 @@ No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidra
 | --- | --- |
 | `device.py` | The deck's USB protocol, and noticing when decks come and go |
 | `app.py` | The main loop: drawing, input, sleep, automatic screens |
-| `render.py` | Drawing keys and the strip; the icon set |
+| `render.py`, `icon_library.py` | Drawing keys and the strip; the icon set and its groups |
 | `schema.py` | The screen format and its checks |
 | `builtins.py` | Every action |
 | `audio.py`, `media.py`, `desktop.py`, `ha.py`, `aio.py`, `agents.py`, `rex.py` | What the actions talk to |

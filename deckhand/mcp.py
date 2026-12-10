@@ -22,7 +22,7 @@ FORMAT = """A screen is one JSON object:
   "strip": { "show": STRIP, ... },  optional: one display across the whole strip instead of four sections
   "show_when": WHEN                 optional: the deck moves to this screen by itself, and back afterwards
 }
-KEY:  { "do": STEPS, "hold": STEPS, "confirm": true, "label": "...", "icon": ICON, "sub": "small second line",
+KEY:  { "do": STEPS, "hold": STEPS, "confirm": true, "label": "...", "icon": ICON, "icon_only": true (a big icon, no words), "sub": "small second line",
         "color": COLOR, "style": "plain|solid|dim", "image": IMAGE, ...action params }
 KNOB: { "label": "Strip heading", "turn": ACTION, "push": STEPS, "hold": STEPS, "tap": STEPS,
         "swipe_up": STEPS, "swipe_down": STEPS, ...action params }

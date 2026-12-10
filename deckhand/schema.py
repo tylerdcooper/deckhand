@@ -137,6 +137,8 @@ def check_screen(data):
                 errors.append(f'{where}: "image" must be the name of an uploaded image')
             if "confirm" in item and not isinstance(item["confirm"], bool):
                 errors.append(f'{where}: "confirm" must be true or false')
+            if "icon_only" in item and not isinstance(item["icon_only"], bool):
+                errors.append(f'{where}: "icon_only" must be true or false')
     if "show_when" in data:
         errors += _check_when(data["show_when"])
     strip = data.get("strip")

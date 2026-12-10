@@ -191,3 +191,17 @@ class AdafruitIOTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Looks(unittest.TestCase):
+    def test_icon_only_key_has_no_words(self):
+        from deckhand import render
+        both = render.key_image({"icon": "headphones", "label": "Headphones", "sub": "45%"})
+        alone = render.key_image({"icon": "headphones", "label": "Headphones", "sub": "45%", "icon_only": True})
+        self.assertNotEqual(both.tobytes(), alone.tobytes())
+        self.assertEqual(alone.tobytes(), render.key_image({"icon": "headphones", "icon_only": True}).tobytes())
+
+    def test_icon_groups_cover_every_icon(self):
+        from deckhand import render
+        grouped = [n for _, names in render.ICON_GROUPS for n in names]
+        self.assertEqual(sorted(grouped), sorted(render.ICONS))
