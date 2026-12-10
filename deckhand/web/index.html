@@ -148,7 +148,7 @@ const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 const TABS = ["Deck", "Screens", "Connections"];
 const S = { tab: TABS.find((t) => "#" + t.toLowerCase() === location.hash) || "Deck", server: null, name: null, work: null, saved: null, sel: { kind: "key", pos: "1" },
   mode: "edit", faces: { keys: [], segments: [] }, entities: [], feeds: [], problems: [], note: "", pick: null, confirmDelete: null, jsonText: null, jsonProblems: [] };
-const RESERVED = ["do", "hold", "confirm", "turn", "push", "tap", "swipe_up", "swipe_down", "label", "sub", "icon", "icon_only", "color", "style", "image"];
+const RESERVED = ["do", "hold", "confirm", "turn", "push", "tap", "swipe_up", "swipe_down", "label", "sub", "icon", "icon_only", "show", "color", "style", "image"];
 const slug = (t) => t.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 function ago(when) {
   const s = Date.now() / 1000 - when;
@@ -543,8 +543,9 @@ function inspector() {
       kind === "key" ? [
         field("Second line", h("input", { type: "text", value: item.sub || "", placeholder: "Automatic", oninput: (e) => set("sub", e.target.value) })),
         iconField(item, set),
-        h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!item.icon_only, onchange: (e) => set("icon_only", e.target.checked, true) }),
-          "Just the icon, big, with no words"),
+        field("Show", h("select", { onchange: (e) => { set("icon_only", ""); set("show", e.target.value === "all" ? "" : e.target.value, true); } },
+          [["all", "Icon, name and details"], ["icon_sub", "Big icon and details, e.g. volume"], ["icon_label", "Big icon and name"], ["icon", "Just a big icon"]]
+            .map(([v, t]) => h("option", { value: v, selected: v === (item.show || (item.icon_only ? "icon" : "all")) }, t)))),
         field("Picture instead of an icon", [h("div", { class: "row" },
           h("select", { style: "flex:1 1 140px", "aria-label": "Picture", onchange: (e) => set("image", e.target.value, true) }, options(st.images, item.image, "None")),
           h("button", { type: "button", onclick: () => file.click() }, "Upload"), file)], "A picture fills the key; the label sits on a band at the bottom."),

@@ -145,7 +145,8 @@ second of a file changing. A small example:
 
 Keys are numbered 1–4 on the top row and 5–8 on the bottom; knobs 1–4 from left to right. Actions
 fill in their own icon, label and live state, so `label` and `icon` are only needed to override them.
-Add `"icon_only": true` for one big icon with no words. There are almost 300 icons; the app's
+Add `"show": "icon"` for one big icon with no words, or `"icon_sub"` / `"icon_label"` for a big
+icon over just the details (like the volume) or just the name. There are almost 300 icons; the app's
 icon picker shows them all, grouped and searchable.
 `deckhand --check file.json` checks a screen before you save it.
 

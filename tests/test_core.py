@@ -200,6 +200,11 @@ class Looks(unittest.TestCase):
         alone = render.key_image({"icon": "headphones", "label": "Headphones", "sub": "45%", "icon_only": True})
         self.assertNotEqual(both.tobytes(), alone.tobytes())
         self.assertEqual(alone.tobytes(), render.key_image({"icon": "headphones", "icon_only": True}).tobytes())
+        modes = {m: render.key_image({"icon": "headphones", "label": "Headphones", "sub": "45%", "show": m}).tobytes()
+                 for m in ("all", "icon", "icon_label", "icon_sub")}
+        self.assertEqual(len(set(modes.values())), 4)
+        self.assertEqual(modes["icon"], alone.tobytes())
+        self.assertEqual(modes["all"], both.tobytes())
 
     def test_icon_groups_cover_every_icon(self):
         from deckhand import render

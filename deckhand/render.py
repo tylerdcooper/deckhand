@@ -113,7 +113,7 @@ def _picture_key(spec, accent, on):
 
 
 def key_image(spec):
-    """spec: icon, label, sub, style, color, image (a file path), icon_only (just a big icon).
+    """spec: icon, label, sub, style, color, image (a file path), show ("all", or a big icon with "icon", "icon_label" or "icon_sub").
 
     Two looks only: plain (white on black) for off or not selected, and solid (black on a
     color) for on or selected. "dim" is plain in grey, for things that are not available."""
@@ -133,10 +133,18 @@ def key_image(spec):
     img = Image.new("RGB", (KEY_SIZE, KEY_SIZE), bg)
     d = ImageDraw.Draw(img)
 
-    if spec.get("icon_only") and spec.get("icon"):   # one big icon, no words
-        size = 80
+    show = spec.get("show") or ("icon" if spec.get("icon_only") else "all")
+    if spec.get("icon") and show in ("icon", "icon_label", "icon_sub"):
+        # A big icon, with nothing under it or with one line: the name or the details.
+        line = (spec.get("label") if show == "icon_label" else spec.get("sub") if show == "icon_sub" else "") or ""
+        size = 64 if line else 80
+        f_line = font(17)
+        height = size + (6 + 20 if line else 0)
+        y = (KEY_SIZE - height) // 2
         mark = icon(spec["icon"], size, fg)
-        img.paste(mark, ((KEY_SIZE - size) // 2, (KEY_SIZE - size) // 2), mark)
+        img.paste(mark, ((KEY_SIZE - size) // 2, y), mark)
+        if line:
+            d.text((KEY_SIZE // 2, y + size + 6 + 10), _fit(d, line, f_line, KEY_SIZE - 12), font=f_line, fill=fg, anchor="mm")
         return img
 
     label, sub, name = spec.get("label") or "", spec.get("sub") or "", spec.get("icon")

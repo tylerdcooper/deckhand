@@ -18,6 +18,7 @@ NEEDS_APPROVAL = ("run", "agent.prompt", "ha.call")
 MAX_STEPS = 10
 ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 IMAGE_OK = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+SHOW = ("all", "icon", "icon_label", "icon_sub")   # what a key shows; "all" is the default
 WHEN_KEYS = ("agent", "mic_in_use", "media", "window", "ha", "aio")
 FEED = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)?$")
 
@@ -139,6 +140,8 @@ def check_screen(data):
                 errors.append(f'{where}: "confirm" must be true or false')
             if "icon_only" in item and not isinstance(item["icon_only"], bool):
                 errors.append(f'{where}: "icon_only" must be true or false')
+            if "show" in item and item["show"] not in SHOW:
+                errors.append(f'{where}: "show" must be one of: ' + ", ".join(SHOW))
     if "show_when" in data:
         errors += _check_when(data["show_when"])
     strip = data.get("strip")

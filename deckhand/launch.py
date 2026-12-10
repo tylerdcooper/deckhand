@@ -10,8 +10,15 @@ BROWSERS = ("google-chrome", "google-chrome-stable", "chromium-browser", "chromi
             "microsoft-edge")
 
 
-def url(port=7337):
-    return f"http://localhost:{port}/"
+# The window opens at its own name so it gets its own app id on Wayland. Chrome names the window
+# chrome-<host>__-Default, and the launcher entry is installed under that name (install.sh), which is
+# how the taskbar finds the Dial D icon for it. Chrome sends *.localhost to this computer itself.
+WINDOW_HOST = "deckhand.localhost"
+DESKTOP_ID = f"chrome-{WINDOW_HOST}__-Default"
+
+
+def url(port=7337, host="localhost"):
+    return f"http://{host}:{port}/"
 
 
 def running(port=7337):
@@ -26,7 +33,7 @@ def open_window(port=7337):
     """A Chromium-family browser opens it as an app window (no tabs or address bar); anything
     else opens it as an ordinary tab in the default browser."""
     browser = next((b for b in BROWSERS if shutil.which(b)), None)
-    cmd = [browser, "--app=" + url(port)] if browser else ["xdg-open", url(port)]
+    cmd = [browser, "--app=" + url(port, WINDOW_HOST)] if browser else ["xdg-open", url(port)]
     # In its own systemd scope, so the window outlives a restart of the Deckhand service.
     if shutil.which("systemd-run"):
         cmd = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit",

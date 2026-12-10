@@ -6,7 +6,7 @@ units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 
 systemctl --user disable --now deckhand.service 2>/dev/null
-rm -f "$units/deckhand.service" "$data/applications/deckhand.desktop" \
+rm -f "$units/deckhand.service" "$data/applications/deckhand.desktop" "$data/applications/chrome-deckhand.localhost__-Default.desktop" \
       "$data/icons/hicolor/scalable/apps/deckhand.svg" "$HOME/.local/bin/deckhand"
 systemctl --user daemon-reload
 if [ -e /etc/udev/rules.d/70-deckhand.rules ]; then

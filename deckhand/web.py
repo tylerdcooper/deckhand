@@ -203,9 +203,9 @@ class Web:
             path = path.split("?")[0]
             headers = {k.strip().lower(): v.strip() for k, v in (l.split(":", 1) for l in lines[1:] if ":" in l)}
             origin = headers.get("origin")
-            if origin and not re.match(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", origin):
+            if origin and not re.match(r"^https?://(localhost|deckhand\.localhost|127\.0\.0\.1)(:\d+)?$", origin):
                 return await reply("403 Forbidden")
-            if headers.get("host", "").split(":")[0] not in ("localhost", "127.0.0.1"):
+            if headers.get("host", "").split(":")[0] not in ("localhost", "deckhand.localhost", "127.0.0.1", "[::1]"):
                 return await reply("403 Forbidden")
             length = int(headers.get("content-length", "0"))
             if length > 3_000_000:
@@ -249,6 +249,6 @@ class Web:
             writer.close()
 
     async def serve(self):
-        server = await asyncio.start_server(self._client, "127.0.0.1", self.port)
+        server = await asyncio.start_server(self._client, ["127.0.0.1", "::1"], self.port)  # this computer only, both loopbacks
         async with server:
             await server.serve_forever()

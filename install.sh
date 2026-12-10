@@ -51,7 +51,9 @@ chmod +x "$bin/deckhand"
 
 cp "$here/deckhand/icons/deckhand.svg" "$icons/deckhand.svg"
 
-cat > "$apps/deckhand.desktop" <<EOF
+# Named after the window's Wayland app id (see deckhand/launch.py) so the taskbar shows this icon.
+rm -f "$apps/deckhand.desktop"
+cat > "$apps/chrome-deckhand.localhost__-Default.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Deckhand
@@ -62,7 +64,7 @@ Icon=deckhand
 Terminal=false
 Categories=Utility;Settings;HardwareSettings;
 Keywords=stream;deck;elgato;keys;knobs;macro;
-StartupWMClass=chrome-localhost__-Default
+StartupWMClass=chrome-deckhand.localhost__-Default
 EOF
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$apps" || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$(dirname "$(dirname "$icons")")" 2>/dev/null || true
