@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The MCP tools agents use to write screens (served by web.py at /mcp).
 
 Agents can read, check, save and show screens; they cannot

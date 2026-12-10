@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The local web server: the app's page, its JSON API, and the MCP endpoint for agents.
 
 Listens on localhost only and refuses requests that come from other web pages.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Coding agents running in herdr: their state, focusing one, sending it a prompt.
 
 This is the only file that knows about herdr, so another source (Rex) can replace it later.

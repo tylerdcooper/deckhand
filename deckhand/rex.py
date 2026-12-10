@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Coding agents running in Rex (superlogical.com/rex), as a drop-in for agents.py (herdr).
 
 Written from Rex's documentation and not yet tried against a real Rex install. Rex has no command

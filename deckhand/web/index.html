@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -636,7 +637,7 @@ function connectionsTab() {
         h("div", { class: "row" }, h("button", { class: "small", onclick: (e) => navigator.clipboard.writeText(cmd).then(() => { e.target.textContent = "Copied"; }) }, "Copy")),
         h("div", { class: "hint" }, "Agents can ask you a question on the deck's keys. They cannot approve commands or press keys."))),
     h("div", { class: "cap" }, "Not built yet"),
-    h("p", { class: "muted" }, "Rex, and reaching the deck from cloud agents through uffdahub."));
+    h("p", { class: "muted" }, "Reaching the deck from agents running on other computers."));
 }
 
 document.addEventListener("keydown", (e) => {

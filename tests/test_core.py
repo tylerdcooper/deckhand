@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Checks for the parts that keep the deck safe: screen validation, approval, history.
 
 Run with:  python3 -m unittest discover -s tests

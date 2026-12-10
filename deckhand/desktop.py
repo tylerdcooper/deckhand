@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The KDE Plasma desktop: virtual desktops, monitor brightness, Night Light, Do Not Disturb,
 lock, screenshots, and which window is in front.
 

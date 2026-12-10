@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Is anyone using this computer? Asked of the Wayland compositor (KWin) directly.
 
 Plasma on Wayland will not tell other programs how long the keyboard and mouse have been idle

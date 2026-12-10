@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Remove what install.sh set up. Your screens, settings and history in ~/.config/deckhand stay.
 set -u
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

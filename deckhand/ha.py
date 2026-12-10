@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Home Assistant: live device state and service calls over its WebSocket API.
 
 The address and access token are kept in ~/.config/deckhand/ha.json (readable only by you)

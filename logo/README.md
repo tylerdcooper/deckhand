@@ -43,3 +43,6 @@ The app's own copies are in [`../deckhand/icons`](../deckhand/icons): `deckhand.
 
 All the files are plain SVG (rectangles and paths only, no fonts, filters or images), so they
 scale cleanly and are safe to embed anywhere.
+
+The logo files are covered by the same [license](../LICENSE) as the rest of Deckhand. Please don't use
+the logo or the name for a different project in a way that suggests it is Deckhand.

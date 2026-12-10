@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stream Deck + over raw hidraw. No drivers or libraries needed."""
 import fcntl
 import glob

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The screen file format: reading a control's steps, and checking a whole screen.
 
 A control names what it does in fields such as "do" or "push". Each field holds one step or a

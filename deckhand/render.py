@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Draws key faces (120x120) and strip sections (200x100)."""
 import functools
 import glob

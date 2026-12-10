@@ -171,3 +171,14 @@ No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidra
 | `mcp.py`, `web.py`, `web/index.html` | Agent tools, the local web server, and the app page |
 
 The logo and its guide are in [`logo/`](logo).
+
+## License
+
+Copyright © 2026 Tyler Cooper.
+
+Deckhand is free software under the [GNU Affero General Public License v3.0 or later](LICENSE).
+You may use, study, change and share it. If you share a changed version, or run one that other
+people use over a network, you must make its source available under the same license.
+
+Deckhand isn't made by or affiliated with Elgato or Corsair. Stream Deck is their trademark.
+

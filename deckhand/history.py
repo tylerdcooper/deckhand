@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Earlier versions of each screen, so any change (by you or an agent) can be undone.
 
 Every time a screen is replaced or deleted, the version it had is kept in

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """PipeWire / PulseAudio state and control through pactl."""
 import asyncio
 import json

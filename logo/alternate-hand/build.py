@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 import os
 import math, sys
 AMBER='#f5a524'; BLACK='#151515'; LIGHT='#e8e8e8'

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Open the Deckhand app in its own window."""
 import shutil
 import subprocess

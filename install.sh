@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Install Deckhand for this user: it starts with every login, sits in the system tray, picks up a
 # Stream Deck + whenever it is plugged in, and appears in the app launcher as "Deckhand".
 # Runs from this folder, so a `git pull` followed by `systemctl --user restart deckhand` updates it.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The system tray icon: shows whether a deck is plugged in; click to open the app.
 
 Plasma's tray speaks the StatusNotifierItem protocol over D-Bus, with its menu described by

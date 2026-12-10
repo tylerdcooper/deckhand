@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Which screens may run commands. A screen is approved for one exact set of commands;
 if any command changes, it needs approving again."""
 import hashlib
