@@ -544,8 +544,13 @@ function inspector() {
   const more = ["hold", "tap", "swipe_up", "swipe_down"].some((f) => item[f] != null);
 
   return h("aside", { class: "side", "aria-label": "Selected control" },
-    h("div", {}, h("div", { class: "cap", style: "color:var(--amber)" }, "Selected"),
-      h("h2", {}, (kind === "key" ? "Key " : "Knob ") + pos)),
+    h("div", { class: "row", style: "align-items:flex-end; justify-content:space-between; flex-wrap:nowrap" },
+      h("div", {}, h("div", { class: "cap", style: "color:var(--amber)" }, "Selected"),
+        h("h2", {}, (kind === "key" ? "Key " : "Knob ") + pos)),
+      Object.keys(item).length
+        ? h("button", { class: "small", style: "flex:none", title: "Delete key", onclick: () => { delete S.work[group][pos]; changed(); draw(); } },
+            kind === "key" ? "Make it empty" : "Make it do nothing")
+        : h("span", { class: "hint" }, kind === "key" ? "Empty: the key stays dark" : "Does nothing")),
     kind === "key" ? [actionSelect("do", "When I press it", ["key"]), actionSelect("hold", "When I hold it instead", ["key"]),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!item.confirm, onchange: (e) => set("confirm", e.target.checked) }),
           "Needs a one-second hold, so it can't go off by accident")]
@@ -781,7 +786,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.sel = null; draw(); }
   else if ((e.ctrlKey || e.metaKey) && e.key === "c" && !String(getSelection())) copySel();
   else if ((e.ctrlKey || e.metaKey) && e.key === "v") pasteSel();
-  else if (e.key === "Delete") { const g = S.sel.kind === "key" ? "keys" : "knobs"; if (S.work[g] && S.work[g][S.sel.pos]) { delete S.work[g][S.sel.pos]; changed(); draw(); } }
+  else if (e.key === "Delete" || e.key === "Backspace") { const g = S.sel.kind === "key" ? "keys" : "knobs"; if (S.work[g] && S.work[g][S.sel.pos]) { delete S.work[g][S.sel.pos]; changed(); draw(); } }
 });
 poll().then(() => setInterval(poll, 1000));
 </script>
