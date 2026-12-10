@@ -24,6 +24,40 @@ or let an agent such as Claude write them for you over MCP.
 - **Safe with agents.** Agents can write screens but can't press keys. A screen that would run
   commands on your computer does nothing until you approve it, in the app or on the deck itself.
 
+<p align="center"><img src="docs/screenshots/editor.png" alt="The Deckhand app: a drawing of the Stream Deck + with its keys, strip and knobs, and the settings for the selected key beside it" width="100%"></p>
+
+## A quick tour
+
+<table>
+<tr>
+<td width="42%"><img src="docs/screenshots/deck.png" alt="An Office screen: desk lamp lit in its own amber color, a purple shelf light, temperature and humidity from Adafruit IO, Night Light, Lock, and a clock across the strip"></td>
+<td>
+<b>What you see is what the deck shows.</b> Keys are drawn by the same code that draws the real
+deck, with live state: a light shows its own color and brightness, a sensor shows its reading, and a
+key is lit while its thing is on. Here the strip shows a clock across its full width.
+</td>
+</tr>
+</table>
+
+**Agents can ask you things.** A coding agent asks a question, the choices appear on the deck's
+keys and at the top of the app, and your press is the answer. Keys 7 and 8 show what each agent is
+doing; orange means it needs you.
+
+![An agent's question across the top of the app, with its three answers as buttons](docs/screenshots/question.png)
+
+**Nothing runs until you say so.** A screen that would run commands on your computer waits under
+**Screens**, showing exactly which command each key would run. Approve it here or on the deck itself.
+The raw file and every earlier version are on the same page.
+
+![The Screens tab, with a Deploy screen waiting for approval and its three commands listed](docs/screenshots/screens.png)
+
+**Everything it can reach, on one page.** The deck's own settings, the desktop, sound, media,
+coding agents, Home Assistant and Adafruit IO, and the one command that connects Claude Code.
+
+![The Connections tab](docs/screenshots/connections.png)
+
+<sub>These pictures are made with sample data by `python3 tools/screenshots.py`.</sub>
+
 ## Install
 
 Deckhand needs Python 3 with Pillow, PyGObject (with librsvg and cairo), dbus-python and pyudev,
@@ -179,6 +213,7 @@ sending too fast, the message appears on its card. For example:
 
     python3 -m deckhand                 run in the foreground (stop the service first)
     python3 -m unittest discover -s tests
+    python3 tools/screenshots.py        retake the README pictures (sample data, needs Chrome)
 
 No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidraw*`. The code:
 

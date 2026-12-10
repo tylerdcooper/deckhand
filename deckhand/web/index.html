@@ -89,6 +89,7 @@ header .name img { display:block; height:32px; width:auto; }
 .strip button.sel { outline-offset:-3px; }
 .card { padding:18px; border-radius:14px; background:var(--panel); border:1px solid var(--line); display:flex; flex-direction:column; gap:8px; min-width:0; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; }
+@media (max-width:700px) { .grid > .card { grid-column:auto !important; } }
 .code { padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line); overflow-x:auto; white-space:nowrap; }
 .notice { padding:12px 16px; border-radius:12px; border:1px solid var(--orange); background:#1c1a17; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
 .problems { color:var(--orange); font-size:13px; } .problems li { margin-left:18px; }
@@ -124,7 +125,7 @@ function h(tag, attrs, ...kids) {
     else if (k === "checked" || k === "hidden" || k === "disabled" || k === "selected") el[k] = !!v;
     else el.setAttribute(k, v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
   return el;
 }
 async function api(verb, path, body) {
@@ -677,11 +678,14 @@ function connectionsTab() {
         st.agents.map((a) => h("div", { class: "hint" }, a.title + " · " + a.status))),
       haCard(st.ha), aioCard(st.aio)),
     h("div", { class: "cap" }, "Agents can reach the deck"),
-    h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill, minmax(360px, 1fr))" },
-      card(true, "Agents on this computer", "Ready",
+    h("div", { class: "grid" },
+      h("div", { class: "card", style: "grid-column:span 2" },
+        h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot ok" }), "Agents on this computer"),
+        h("div", { style: "font-weight:600" }, "Ready"),
         h("div", { class: "hint" }, "Claude Code and anything else running here can read the catalog and write screens. Run this once:"),
-        h("div", { class: "code mono" }, cmd),
-        h("div", { class: "row" }, h("button", { class: "small", onclick: (e) => navigator.clipboard.writeText(cmd).then(() => { e.target.textContent = "Copied"; }) }, "Copy")),
+        h("div", { class: "row", style: "align-items:stretch; flex-wrap:nowrap" },
+          h("div", { class: "code mono", style: "flex:1 1 auto; display:flex; align-items:center" }, cmd),
+          h("button", { class: "small", style: "flex:none; min-height:auto", onclick: (e) => navigator.clipboard.writeText(cmd).then(() => { e.target.textContent = "Copied"; }) }, "Copy")),
         h("div", { class: "hint" }, "Agents can ask you a question on the deck's keys. They cannot approve commands or press keys."))),
     h("div", { class: "cap" }, "Not built yet"),
     h("p", { class: "muted" }, "Reaching the deck from agents running on other computers."));
