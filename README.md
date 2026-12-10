@@ -1,79 +1,173 @@
-# Deckhand
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/deckhand-logo.svg">
+    <img src="logo/deckhand-logo-light.svg" alt="Deckhand" height="72">
+  </picture>
+</p>
 
-Custom software for an Elgato Stream Deck + on Linux (KDE Plasma). ("Deckhand" is a working name.)
+<p align="center">Software for the Elgato Stream Deck + on Linux, made to be set up by you <em>and</em> by AI agents.</p>
+
+---
+
+Deckhand runs the Stream Deck + (8 LCD keys, a touch strip and 4 knobs) on a KDE Plasma desktop
+without Elgato's software. It controls sound, music, the desktop, Home Assistant and coding agents.
+Each screen of keys is one small JSON file, so you can edit screens in the app, write them by hand,
+or let an agent such as Claude write them for you over MCP.
+
+- **A desktop app.** It starts when you log in, sits in the system tray, and opens as its own window
+  from the app launcher. Plug the deck in or out at any time: it is picked up within a second.
+- **A visual editor.** It shows a drawing of the deck. Click a key, knob or strip section to change
+  it, drag keys to swap them, copy and paste them, add your own pictures, and undo any change.
+- **Screens that work on their own.** Every key names what it does, so a saved screen just works.
+  A screen can also bring itself up when something happens: a call starts, music plays, an agent
+  needs you, or a certain app is in front.
+- **Safe with agents.** Agents can write screens but can't press keys. A screen that would run
+  commands on your computer does nothing until you approve it, in the app or on the deck itself.
 
 ## Install
 
-    ./install.sh             start with every login, tray icon, "Deckhand" in the app launcher
-    ./install.sh --udev      only if the app says it may not open the deck (asks for your password)
-    ./uninstall.sh
+Deckhand needs Python 3 with Pillow, PyGObject (with librsvg and cairo), dbus-python and pyudev,
+plus `pactl`. KDE Plasma 6 on Wayland is needed for the desktop actions, the tray icon and the
+idle detection. On Fedora:
 
-Deckhand runs from this folder: after a `git pull`, `systemctl --user restart deckhand`.
-Plug the deck in or out at any time: it is picked up within a second (udev), shows the screen it
-was on last (or the one chosen under Connections), and the tray icon says whether it is there. It
-goes dark when neither the deck nor the computer has been touched for a while (15 minutes by
-default) or the computer is locked, and lights up again when you come back.
+    sudo dnf install python3-pillow python3-gobject python3-dbus python3-pyudev librsvg2 pulseaudio-utils
 
-## How it works
+Then, from this folder:
 
-A background program owns the deck. Each screen is one JSON file in
-`~/.config/deckhand/screens/`; every key and knob in it names what it does, so a screen works on
-its own once written. Edit a file and the deck redraws within a second.
+    ./install.sh
 
-    python3 -m deckhand                  run in the foreground
-    python3 -m deckhand --catalog        every action a screen can use
-    python3 -m deckhand --check f.json   validate a screen file
-    python3 -m deckhand approve          list screens waiting for approval
-    python3 -m deckhand approve NAME     show a screen's commands and approve them
-    python3 -m unittest discover -s tests
+This adds a login service, a "Deckhand" entry in the app launcher with its icon, the tray icon, and
+a `deckhand` command in `~/.local/bin`. Deckhand runs straight from this folder: to update, `git pull`
+and then `systemctl --user restart deckhand`. `./uninstall.sh` removes it all and keeps your screens.
 
-    deckhand open                        open the app in its own window (starts the service if needed)
-    systemctl --user status deckhand     the login service
-    journalctl --user -u deckhand -f     its log
+Most systems already let the logged-in user open the deck. If the app says it isn't allowed to,
+run `./install.sh --udev` once. It asks for your password to add a udev rule for Elgato devices.
 
-## The app
+## Using it
 
-http://localhost:7337 — **Deck** (edit keys, knobs and the strip on a drawing of the device, or use it
-from the page; drag keys to swap, copy and paste, pictures on keys, screen settings when nothing is
-selected, and a box to ask an agent for changes), **Screens** (order, approval, the raw file, earlier
-versions with Restore, deleted screens), **Connections** (deck brightness and sleep, desktop, sound,
-media, agents, Home Assistant).
+Open **Deckhand** from the app launcher or the tray, or run `deckhand open`. The app is served at
+http://localhost:7337 and only accepts connections from this computer.
 
-## What a screen can do
+- **Deck:** edit the current screen on a drawing of the deck, or switch to *Use* to press its keys
+  from the page. With nothing selected, the side panel holds settings for the whole screen. The
+  *Ask an agent* box sends a request in plain words to Claude Code, which edits the screens for you.
+- **Screens:** order, rename, duplicate or delete screens; approve their commands; read the raw
+  JSON; go back to an earlier version; bring back a deleted screen.
+- **Connections:** deck brightness, sleep, the screen to show when the deck is plugged in, and the
+  status of sound, media, the desktop, agents and Home Assistant.
 
-- Keys: `do` on press, `hold` on a half-second hold, `"confirm": true` to need a one-second hold.
-- Knobs: `turn`, `push`, `hold`, and on the strip above: `tap`, `swipe_up`, `swipe_down`.
-- Any of those can be a list of steps run in order, with `wait` between them.
-- `"strip": {"show": "clock" | "now_playing" | "text"}` uses the whole strip; a knob's own section
-  still pops up for two seconds when it is turned.
-- `"show_when"` makes the deck move to the screen by itself (an agent needs you, the microphone is
-  in use, media is playing, a given app is in front, a Home Assistant state) and back afterwards.
-- Actions: audio, media, desktop (virtual desktops, overview, lock, screenshot, Night Light,
-  Do Not Disturb, monitor brightness), clock and timer, herdr agents, Home Assistant, `pick`, `run`,
-  `open`. `--catalog` lists them all.
+On the deck, swipe sideways along the touch strip to change screens.
+
+**Sleep.** The deck goes dark when neither it nor the computer has been touched for 15 minutes
+(change this under Connections), or when the computer is locked. It lights up again when you come
+back to the computer; touching the deck also wakes it, and that first touch does nothing else.
+
+## What keys and knobs can do
+
+| Area | Actions |
+| --- | --- |
+| Sound | Volume, mute, switch outputs and microphones (keys light up for the current one), microphone level and mute, volume of each app |
+| Media | Play/pause, next, previous, now playing (title and artist) |
+| Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, monitor brightness |
+| Time | Clock, countdown timer |
+| Home Assistant | Toggle, on and off, brightness, color temperature, scenes and scripts, thermostats, media players, numbers, any service |
+| Agents | Each coding agent's state (working, needs you, done), jump to it, send it a prompt |
+| Deck | Next screen, home, go to a screen, wait (between steps) |
+| Anything else | Run a shell command, open a link, pick from a list a command produces |
+
+`deckhand --catalog` prints every action with its settings.
+
+A key does one thing when pressed and can do another when held for half a second. `"confirm": true`
+makes a key need a one-second hold, which is good for anything you'd hate to trigger by accident.
+Any of these can be a list of steps run in order. Knobs respond to turning, pushing and holding,
+and the strip section above each knob responds to tapping and swiping up or down. The strip can
+also show one thing across its full width: the clock, what's playing, or your own text.
+
+## Screens
+
+Screens live in `~/.config/deckhand/screens/`, one JSON file each, and the deck redraws within a
+second of a file changing. A small example:
+
+```json
+{
+  "screen": "music",
+  "title": "Music",
+  "keys": {
+    "1": { "do": "media.previous" },
+    "2": { "do": "media.play_pause" },
+    "3": { "do": "media.next" },
+    "4": { "do": "audio.mic_mute" },
+    "8": { "do": "desktop.lock", "confirm": true }
+  },
+  "knobs": {
+    "1": { "label": "Volume", "turn": "audio.volume", "push": "audio.mute" },
+    "2": { "label": "Lights", "turn": "ha.brightness", "entity": "light.office", "push": "ha.toggle" }
+  },
+  "strip": { "show": "now_playing" },
+  "show_when": { "media": "playing" }
+}
+```
+
+Keys are numbered 1–4 on the top row and 5–8 on the bottom; knobs 1–4 from left to right. Actions
+fill in their own icon, label and live state, so `label` and `icon` are only needed to override them.
+`deckhand --check file.json` checks a screen before you save it.
+
+Every change, by you or by an agent, keeps the previous version in `~/.config/deckhand/history/`.
 
 ## Agents
 
-Agents connect over MCP at `http://localhost:7337/mcp` (localhost only). They can read the catalog,
-read, check, save and show screens, look through history and restore, list Home Assistant devices,
-and ask you a question on the deck's keys (`deck_ask`). They cannot approve commands or press keys.
+Agents connect over MCP at `http://localhost:7337/mcp`. For Claude Code:
 
-Screens that use `run`, `items_cmd`, `agent.prompt` or `ha.call` do nothing until approved, and need
-approving again if any of those commands change. Approve in the app, or press a locked key on the
-deck: its commands appear on the strip, and after you have stepped through all of them a held key approves.
+    claude mcp add --transport http deckhand http://localhost:7337/mcp
 
-Coding agents come from herdr by default. Set `"agents": "rex"` in `~/.config/deckhand/config.json` to
-follow Rex instead (`rex.py`, written from Rex's docs and not yet tried against a real install).
+They can read the action catalog, list, read, check, save and show screens, look through a screen's
+history and restore it, list Home Assistant devices, and ask you a question on the deck: the
+choices appear on the keys, and your press is the answer. They can't press keys or approve commands.
 
-Every change to a screen keeps the version before it in `~/.config/deckhand/history/`.
+Screens that use `run`, `items_cmd`, `agent.prompt` or `ha.call` do nothing until you approve them.
+They need approving again whenever one of those commands changes. Approve a screen under
+**Screens**, or on the deck: press one of its locked keys, step through its commands on the strip,
+then hold the Approve key.
 
-## Needs
+Coding-agent keys follow herdr sessions by default. Set
+`"agents": "rex"` in `~/.config/deckhand/config.json` to follow Rex instead; that part was written
+from Rex's documentation and hasn't been tried against a real Rex install yet.
 
-Python 3, Pillow, PyGObject with Rsvg and cairo, dbus-python, `pactl`; KDE Plasma 6 for the desktop
-actions. No drivers: the deck is read through `/dev/hidraw*`, which a logged-in user may open.
+## Home Assistant
 
-Layout: `device.py` (USB), `render.py` (drawing, icons), `schema.py` (screen format and checks),
-`builtins.py` (actions), `audio.py` / `media.py` / `desktop.py` / `agents.py` / `rex.py` / `ha.py`
-(what actions talk to), `idle.py` (is anyone at the computer: Wayland ext-idle-notify), `tray.py` (tray icon),
-`launch.py` (app window), `trust.py` (approval), `history.py` (versions), `mcp.py` (agent tools),
-`web.py` + `web/index.html` (local app and API), `app.py` (main loop).
+Under **Connections**, enter your Home Assistant address and a long-lived access token (from your
+Home Assistant profile). They are kept in `~/.config/deckhand/ha.json`, readable only by you.
+Deckhand then follows device states live, so keys show whether a light is on and in what color.
+
+## Troubleshooting
+
+- **Logs:** `journalctl --user -u deckhand -f`.
+- **The deck isn't found:** check the app's header and the tray icon. If the app says Deckhand may
+  not open the deck, run `./install.sh --udev`. Only the Stream Deck + is supported, and the app
+  names any other Elgato model it sees.
+- **Docks and hubs:** every USB 2.0 device behind a dock shares that dock's single 480 Mbit/s link.
+  The Stream Deck + reserves a large share of it. Together with a webcam this can leave too little,
+  and the camera fails to start or the deck drops off. The kernel log then says "Not enough
+  bandwidth". Plug the deck or the camera straight into the computer.
+
+## Development
+
+    python3 -m deckhand                 run in the foreground (stop the service first)
+    python3 -m unittest discover -s tests
+
+No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidraw*`. The code:
+
+| File | What it does |
+| --- | --- |
+| `device.py` | The deck's USB protocol, and noticing when decks come and go |
+| `app.py` | The main loop: drawing, input, sleep, automatic screens |
+| `render.py` | Drawing keys and the strip; the icon set |
+| `schema.py` | The screen format and its checks |
+| `builtins.py` | Every action |
+| `audio.py`, `media.py`, `desktop.py`, `ha.py`, `agents.py`, `rex.py` | What the actions talk to |
+| `idle.py` | Whether anyone is at the computer (Wayland's ext-idle-notify) |
+| `tray.py`, `launch.py` | The tray icon and the app window |
+| `trust.py`, `history.py` | Approving commands, and earlier versions of screens |
+| `mcp.py`, `web.py`, `web/index.html` | Agent tools, the local web server, and the app page |
+
+The logo and its guide are in [`logo/`](logo).

@@ -1,3 +1,4 @@
+import os
 import math, sys
 AMBER='#f5a524'; BLACK='#151515'; LIGHT='#e8e8e8'
 def f(v):
@@ -85,6 +86,6 @@ def markfile(path, **kw):
        '  <!-- a lit key showing a hand made of the deck: 4x2 keys for fingers, four knobs in the palm -->', mark(**kw),'</svg>','']
     open(path,'w').write('\n'.join(o))
 if __name__=='__main__':
-    out=sys.argv[1]
-    markfile(out+'/logo-mark.svg'); lockup(LIGHT,out+'/logo.svg'); lockup(BLACK,out+'/logo-light.svg')
-    markfile(out+'/logo-mark-off-alt.svg', bg=BLACK, fg=LIGHT, amber_key=(1,0)) if 'alt' in sys.argv else None
+    out=sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != 'alt' else os.path.dirname(os.path.abspath(__file__))
+    markfile(out+'/hand-mark.svg'); lockup(LIGHT,out+'/hand-logo.svg'); lockup(BLACK,out+'/hand-logo-light.svg')
+    markfile(out+'/hand-mark-dark.svg', bg=BLACK, fg=LIGHT, amber_key=(1,0)) if 'alt' in sys.argv else None

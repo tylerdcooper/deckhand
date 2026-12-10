@@ -189,7 +189,7 @@ class Web:
 
             if verb == "GET" and path in ("/", "/index.html"):
                 return await reply("200 OK", PAGE.read_bytes(), "text/html; charset=utf-8")
-            if verb == "GET" and path in ("/icons/deckhand.svg", "/icons/logo-d.svg", "/icons/logo-d-light.svg"):
+            if verb == "GET" and path in ("/icons/deckhand.svg", "/icons/logo.svg"):
                 return await reply("200 OK", (ICONS / path.rsplit("/", 1)[1]).read_bytes(), "image/svg+xml")
             if verb == "GET" and path == "/mcp":
                 return await reply("405 Method Not Allowed")

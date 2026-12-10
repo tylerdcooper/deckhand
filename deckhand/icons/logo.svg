@@ -1,26 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 545 128" width="545" height="128">
   <title>Deckhand</title>
-  <!-- mark: a lit key showing a hand made of the deck: 4x2 keys for fingers, four knobs in the palm -->
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="#f5a524"/>
-  <g fill="#151515">
-    <rect x="36" y="22" width="16" height="16" rx="4"/>
-    <rect x="36" y="42" width="16" height="16" rx="4"/>
-    <rect x="56" y="18" width="16" height="16" rx="4"/>
-    <rect x="56" y="38" width="16" height="16" rx="4"/>
-    <rect x="76" y="21" width="16" height="16" rx="4"/>
-    <rect x="76" y="41" width="16" height="16" rx="4"/>
-    <rect x="96" y="29" width="16" height="16" rx="4"/>
-    <rect x="96" y="49" width="16" height="16" rx="4"/>
-    <path d="M36 71C48 58 82 54 108 76Q112 79.4 112 85V92A18 18 0 0 1 94 110H54A18 18 0 0 1 36 92Z"/>
-    <rect x="37" y="54.1" width="16" height="51.9" rx="8" transform="rotate(-42.8 45 98)"/>
+  <!-- mark: a dark key showing a D built from the deck: a column of three keys (the top one lit) for the stem, half a knob with its pointer for the bowl -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#151515"/>
+  <rect x="21" y="17" width="28" height="28" rx="8" fill="#f5a524"/>
+  <g fill="#e8e8e8">
+    <rect x="21" y="50" width="28" height="28" rx="8"/>
+    <rect x="21" y="83" width="28" height="28" rx="8"/>
+    <path fill-rule="evenodd" d="M62 17A47 47 0 0 1 62 111A8 8 0 0 1 54 103V25A8 8 0 0 1 62 17ZM68.55 50.02L81.57 39.09A6.5 6.5 0 0 1 89.93 49.05L76.9 59.98A6.5 6.5 0 0 1 68.55 50.02Z"/>
   </g>
-  <g fill="#f5a524">
-    <circle cx="50" cy="91" r="5"/>
-    <circle cx="66" cy="91" r="5"/>
-    <circle cx="82" cy="91" r="5"/>
-    <circle cx="98" cy="91" r="5"/>
-  </g>
-  <!-- wordmark "Deckhand": geometric letterforms drawn as outlines, no font needed -->
+  <!-- wordmark "Deckhand": geometric letterforms drawn as outlines, no font needed (same outlines as logo.svg) -->
   <g fill="#e8e8e8">
     <path d="M158 32L158 96L172.4 96A32 32 0 0 0 172.4 32ZM169.6 43.6L172.4 43.6A20.4 20.4 0 0 1 172.4 84.4L169.6 84.4Z"/><!-- D -->
     <path d="M252.68 78.4A22.4 22.4 0 1 0 248.45 87.39L239.31 80.25A10.8 10.8 0 0 1 221.13 78.4ZM221.13 68.8A10.8 10.8 0 0 1 240.47 68.8Z"/><!-- e -->
