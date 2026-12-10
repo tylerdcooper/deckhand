@@ -34,6 +34,9 @@ button.on { background:#23262b; border-color:#23262b; color:#fff; font-weight:60
 button.small { min-height:36px; padding:0 10px; }
 input[type=text], input[type=search], input[type=number], input[type=password], select, textarea { width:100%; min-height:44px; padding:0 12px; border-radius:10px;
   border:1px solid var(--field); background:var(--bg); }
+select { appearance:none; padding-right:40px; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238d929a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 16px center; background-size:12px 8px; }
 textarea { padding:10px 12px; min-height:96px; resize:vertical; line-height:1.4; }
 .mono, textarea.mono, input.mono { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; }
 label { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600; }
@@ -97,6 +100,8 @@ header .name img { display:block; height:32px; width:auto; }
 .icongrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(44px, 1fr)); gap:4px; }
 .iconbtn { min-height:44px; padding:0; display:grid; place-items:center; border-color:transparent; background:#111214; }
 .iconbtn.on { background:var(--amber); color:var(--bg); }
+.iconpick { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:10px; text-align:left; padding:0 12px; background:var(--bg); }
+.iconpick-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ico { display:inline-grid; place-items:center; flex:none; }
 .problems { color:var(--orange); font-size:13px; } .problems li { margin-left:18px; }
 .screenrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); }
@@ -376,12 +381,17 @@ function iconSvg(name, size) {
   return span;
 }
 function iconField(item, set) {
-  const current = h("div", { class: "row", style: "align-items:center; flex-wrap:nowrap" },
-    item.icon ? iconSvg(item.icon, 32) : null,
-    h("span", { style: "flex:1; min-width:0" }, item.icon || "Automatic"),
-    h("button", { type: "button", class: "small", onclick: () => { S.iconPicker = !S.iconPicker; draw(); } }, S.iconPicker ? "Close" : "Choose"),
-    item.icon ? h("button", { type: "button", class: "small", onclick: () => { S.iconPicker = false; set("icon", "", true); } }, "Automatic") : null);
-  if (!S.iconPicker) return h("div", { class: "col", style: "gap:6px" }, h("div", { style: "font-weight:500" }, "Icon"), current);
+  const current = h("div", { class: "row", style: "flex-wrap:nowrap" },
+    h("button", { type: "button", class: "iconpick", "aria-expanded": S.iconPicker ? "true" : "false",
+      onclick: () => { S.iconPicker = !S.iconPicker; draw(); } },
+      item.icon ? iconSvg(item.icon, 24) : null,
+      h("span", { class: "iconpick-name" }, item.icon || "Automatic"),
+      h("span", { class: "hint" }, S.iconPicker ? "Close" : "Change")));
+  const heading = h("div", { class: "row", style: "align-items:center; justify-content:space-between; flex-wrap:nowrap" },
+    h("div", { style: "font-weight:600; font-size:13px" }, "Icon"),
+    item.icon ? h("button", { type: "button", class: "plain small hint", style: "min-height:28px; padding:0 4px",
+      onclick: () => { S.iconPicker = false; set("icon", "", true); } }, "Use automatic") : null);
+  if (!S.iconPicker) return h("div", { class: "col", style: "gap:6px" }, heading, current);
   const groups = S.server.icon_groups && S.server.icon_groups.length ? S.server.icon_groups : [["Icons", Object.keys(S.server.icons).sort()]];
   const sections = groups.map(([title, names]) => h("div", { class: "icongroup" },
     h("div", { class: "cap" }, title),
@@ -395,7 +405,7 @@ function iconField(item, set) {
       sec.hidden = !shown;
     } } });
   setTimeout(() => search.focus());
-  return h("div", { class: "col", style: "gap:6px" }, h("div", { style: "font-weight:500" }, "Icon"), current, search,
+  return h("div", { class: "col", style: "gap:6px" }, heading, current, search,
     h("div", { class: "iconpicker" }, sections));
 }
 
@@ -510,6 +520,16 @@ function inspector() {
     }
     if (name === "data") return field("Service data (JSON)", h("textarea", { class: "mono", value: v ? JSON.stringify(v) : "",
       oninput: (e) => { try { set("data", e.target.value.trim() ? JSON.parse(e.target.value) : ""); } catch (err) {} } }), hint);
+    if (name === "device") {
+      const mic = fields.some((f) => /audio\.input/.test(String(item[f])));
+      const devices = mic ? st.inputs : st.outputs;
+      const match = devices.find((d) => v && (d.id.toLowerCase().includes(String(v).toLowerCase()) || d.name.toLowerCase().includes(String(v).toLowerCase())));
+      const opts = [h("option", { value: "" }, mic ? "The current microphone" : "Choose an output"),
+        ...devices.map((d) => h("option", { value: d.id, selected: match === d }, d.name + (d.hardware && d.hardware !== d.name ? " (" + d.hardware + ")" : ""))),
+        v && !match ? h("option", { value: v, selected: true }, v + " (not connected now)") : null];
+      return field(mic ? "Microphone" : "Output", h("select", { onchange: (e) => set(name, e.target.value) }, opts),
+        "Keeps working if you rename it. Ones that aren't plugged in show here once they are.");
+    }
     if (name === "screen") return field("screen", h("select", { onchange: (e) => set(name, e.target.value) }, options(lists.screen, v, "Choose")), hint);
     const id = "dl-" + name;
     return field(name, [h("input", { type: "text", class: ["cmd", "items_cmd"].includes(name) ? "mono" : "", value: v == null ? "" : v,
