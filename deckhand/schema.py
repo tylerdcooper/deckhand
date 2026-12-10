@@ -18,7 +18,8 @@ NEEDS_APPROVAL = ("run", "agent.prompt", "ha.call")
 MAX_STEPS = 10
 ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 IMAGE_OK = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-WHEN_KEYS = ("agent", "mic_in_use", "media", "window", "ha")
+WHEN_KEYS = ("agent", "mic_in_use", "media", "window", "ha", "aio")
+FEED = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)?$")
 
 
 def steps(item, field):
@@ -59,6 +60,10 @@ def _check_step(name, p):
         return f'"{name}" needs an "entity" like light.office_desk'
     if name == "ha.call" and not ENTITY.match(str(p.get("service", ""))):
         return '"ha.call" needs a "service" like cover.open_cover'
+    if name.startswith("aio.") and not FEED.match(str(p.get("feed", ""))):
+        return f'"{name}" needs a "feed" like temperature or kitchen.light'
+    if name == "aio.send" and "value" not in p:
+        return '"aio.send" needs a "value"'
     if name == "agent.prompt" and not str(p.get("text", "")).strip():
         return '"agent.prompt" needs "text"'
     return None
@@ -77,6 +82,9 @@ def _check_when(when):
     if "ha" in when and not (isinstance(when["ha"], dict) and ENTITY.match(str(when["ha"].get("entity", "")))
                              and "state" in when["ha"]):
         errors.append('"show_when": "ha" must be {"entity": "...", "state": "..."}')
+    if "aio" in when and not (isinstance(when["aio"], dict) and FEED.match(str(when["aio"].get("feed", "")))
+                              and "value" in when["aio"]):
+        errors.append('"show_when": "aio" must be {"feed": "...", "value": "..."}')
     return errors
 
 
@@ -116,6 +124,8 @@ def check_screen(data):
                     errors.append(f'{where}: unknown action "{turn}"')
                 elif not hasattr(act, "turn"):
                     errors.append(f'{where}: "{turn}" cannot be turned')
+                elif turn.startswith("aio.") and not FEED.match(str(item.get("feed", ""))):
+                    errors.append(f'{where}: "{turn}" needs a "feed" like temperature')
                 elif turn.startswith("ha.") and not ENTITY.match(str(item.get("entity", ""))):
                     errors.append(f'{where}: "{turn}" needs an "entity" like light.office_desk')
                 elif turn == "pick":

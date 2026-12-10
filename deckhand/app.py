@@ -17,6 +17,7 @@ from .agents import Agents
 from .audio import Audio
 from .builtins import ACTIONS, STRIPS, catalog
 from .desktop import Desktop
+from .aio import AdafruitIO
 from .ha import HomeAssistant
 from .idle import Idle
 from .media import Media
@@ -47,6 +48,7 @@ class App:
         self.media = Media()
         self.agents = Agents()          # replaced in run() when config says "agents": "rex"
         self.ha = HomeAssistant(self._ha_changed)
+        self.aio = AdafruitIO(self._ha_changed)
         self.desktop = Desktop(self._ha_changed)
         self.idle = Idle(self._idle_changed)
         self.tray = None
@@ -744,6 +746,7 @@ class App:
             "media": lambda v: self.media.playing,
             "window": lambda v: str(v).lower() in " ".join(self.desktop.window).lower(),
             "ha": lambda v: str((self.ha.get(v.get("entity")) or {}).get("state")) == str(v.get("state")),
+            "aio": lambda v: str(self.aio.value(v.get("feed"))).strip().lower() == str(v.get("value")).strip().lower(),
         }
         try:
             return bool(rule) and all(checks[k](v) for k, v in rule.items())
@@ -911,7 +914,7 @@ class App:
         self._approved = trust.load()
         await self.agents.refresh()
         tasks = [asyncio.create_task(self.audio.watch(self._audio_changed)), asyncio.create_task(self._tick()),
-                 asyncio.create_task(self.ha.run())]
+                 asyncio.create_task(self.ha.run()), asyncio.create_task(self.aio.run())]
         port = self.config.get("port", 7337)
         if port:
             from .web import Web

@@ -9,7 +9,11 @@ import time
 import unittest
 from pathlib import Path
 
-from deckhand import device, history, trust
+import asyncio
+import struct
+
+from deckhand import aio, device, history, trust
+from deckhand.builtins import ACTIONS
 from deckhand.tray import status_text
 from deckhand.schema import check_screen, steps
 
@@ -137,6 +141,52 @@ class Plugging(unittest.TestCase):
         self.assertEqual(status_text(True, None, []), "Stream Deck + connected")
         self.assertIn("asleep", status_text(True, "idle", []))
         self.assertEqual(status_text(False, None, []), "No Stream Deck + plugged in")
+
+
+class AdafruitIOTests(unittest.TestCase):
+    def setUp(self):
+        self.c = aio.AdafruitIO()
+        self.c.username, self.c._key = "me", "k"
+        self.c.feeds = {"lamp": {"name": "Lamp", "value": "OFF", "unit": "", "group": ""},
+                        "temp": {"name": "Temperature", "value": "21.5", "unit": "°C", "group": ""}}
+        self.sent = []
+        self.c.send = lambda feed, value, wait=0: self.sent.append((feed, value, wait))
+
+    def test_remaining_length(self):
+        self.assertEqual(aio._packet(0x30, b"x" * 321)[:3], bytes([0x30, 0xC1, 0x02]))
+        self.assertEqual(aio._packet(0xC0, b""), b"\xc0\x00")
+
+    def test_feed_update_arrives(self):
+        topic = b"me/feeds/lamp"
+        self.c._message(0x30, struct.pack(">H", len(topic)) + topic + b"ON")
+        self.assertEqual(self.c.value("lamp"), "ON")
+
+    def test_throttle_shows_as_error(self):
+        topic = b"me/throttle"
+        self.c._message(0x30, struct.pack(">H", len(topic)) + topic + b"slow down")
+        self.assertEqual(self.c.error, "slow down")
+
+    def test_actions(self):
+        class App:
+            pass
+        app = App()
+        app.aio = self.c
+        asyncio.run(ACTIONS["aio.toggle"].press(app, {"feed": "lamp"}))
+        self.assertEqual(self.sent[-1][:2], ("lamp", "ON"))
+        self.assertEqual(ACTIONS["aio.value"].look(app, {"feed": "temp"})["label"], "21.5°C")
+        asyncio.run(ACTIONS["aio.number"].turn(app, {"feed": "temp", "step": 0.5}, 2))
+        self.assertEqual(self.sent[-1], ("temp", "22.5", 0.4))
+        self.assertEqual(ACTIONS["aio.toggle"].look(app, {"feed": "nope"})["sub"], "not found")
+
+    def test_screen_checks(self):
+        bad = check_screen({"keys": {"1": {"do": "aio.toggle"}, "2": {"do": "aio.send", "feed": "x"}},
+                            "knobs": {"1": {"turn": "aio.number"}}, "show_when": {"aio": "on"}})
+        text = " | ".join(bad)
+        for bit in ('"aio.toggle" needs a "feed"', '"aio.send" needs a "value"', '"aio.number" needs a "feed"',
+                    '"aio" must be {"feed"'):
+            self.assertIn(bit, text)
+        self.assertEqual(check_screen({"keys": {"1": {"do": "aio.toggle", "feed": "home.lamp"}},
+                                       "show_when": {"aio": {"feed": "lamp", "value": "ON"}}}), [])
 
 
 if __name__ == "__main__":

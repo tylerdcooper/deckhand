@@ -415,6 +415,133 @@ def _brightness(state):
     return round(b / 255 * 100) if state["state"] == "on" and b is not None else (100 if state["state"] == "on" else 0)
 
 
+# ------------------------------------------------------------------ Adafruit IO
+
+_FEED = {"feed": "the Adafruit IO feed key, e.g. temperature, or kitchen.light for a feed in a group"}
+
+
+def _aio_missing(app, p):
+    """A key face explaining why a feed can't be shown, or None if it can."""
+    if not app.aio.configured:
+        return {"icon": "cloud", "label": p.get("label") or "Adafruit IO", "sub": "not connected", "style": "dim"}
+    if not app.aio.get(p.get("feed")):
+        return {"icon": "question", "label": p.get("feed") or "No feed",
+                "sub": "not found" if app.aio.feeds else "offline", "style": "dim"}
+    return None
+
+
+def _aio_strip_missing(app, p):
+    if not app.aio.configured:
+        return {"value": "Not set up", "detail": "Adafruit IO", "color": "dim"}
+    if not app.aio.get(p.get("feed")):
+        return {"value": "Not found" if app.aio.feeds else "Offline", "detail": str(p.get("feed") or "no feed"),
+                "color": "dim"}
+    return None
+
+
+def _aio_number(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _shown(v, unit=""):
+    n = _aio_number(v)
+    text = f"{n:g}" if n is not None and abs(n) < 1e6 else str(v if v is not None else "–")
+    return (text[:10] + unit) if unit and n is not None else text[:12]
+
+
+@action("aio.toggle", "Adafruit IO: switch a feed between two values, e.g. ON and OFF. Lit while it is on.",
+        {**_FEED, "on": 'the "on" value, default ON', "off": 'the "off" value, default OFF', "color": "color while on"},
+        use="key, knob push")
+class AioToggle:
+    @staticmethod
+    def _is_on(app, p):
+        return str(app.aio.value(p.get("feed"))).strip().lower() == str(p.get("on", "ON")).strip().lower()
+
+    def look(self, app, p):
+        missing = _aio_missing(app, p)
+        if missing:
+            return missing
+        on = self._is_on(app, p)
+        face = {"icon": "power", "label": app.aio.name(p["feed"]), "sub": str(app.aio.value(p["feed"]) or "")[:12]}
+        if on:
+            face.update(style="solid", color=p.get("color", "amber"))
+        return face
+
+    async def press(self, app, p):
+        if app.aio.get(p.get("feed")):
+            app.aio.send(p["feed"], p.get("off", "OFF") if self._is_on(app, p) else p.get("on", "ON"))
+
+
+@action("aio.send", "Adafruit IO: send one value to a feed, e.g. to trigger something listening to it.",
+        {**_FEED, "value": "the value to send"}, use="key, knob push")
+class AioSend:
+    def look(self, app, p):
+        return _aio_missing(app, p) or {"icon": p.get("icon", "upload"), "label": app.aio.name(p["feed"]),
+                                        "sub": str(p.get("value", ""))[:12]}
+
+    async def press(self, app, p):
+        app.aio.send(p.get("feed"), p.get("value", ""))
+
+
+@action("aio.value", "Adafruit IO: show a feed's latest value, such as a sensor reading. Live.",
+        {**_FEED, "unit": "text after the number, e.g. °F; default the feed's own unit"}, use="key, knob turn")
+class AioValue:
+    def look(self, app, p):
+        missing = _aio_missing(app, p)
+        if missing:
+            return missing
+        f = app.aio.get(p["feed"])
+        return {"icon": p.get("icon", "cloud"), "label": _shown(f["value"], p.get("unit", f["unit"])),
+                "sub": app.aio.name(p["feed"])}
+
+    def strip(self, app, p):
+        missing = _aio_strip_missing(app, p)
+        if missing:
+            return missing
+        f = app.aio.get(p["feed"])
+        return {"value": _shown(f["value"], p.get("unit", f["unit"])), "detail": f["name"], "color": p.get("color", "white")}
+
+    async def turn(self, app, p, d):
+        pass
+
+    async def press(self, app, p):
+        pass          # a reading: pressing it does nothing
+
+
+@action("aio.number", "Adafruit IO: turn to change a number feed, e.g. a slider or setpoint.",
+        {**_FEED, "step": "amount per click, default 1", "min": "lowest value, default 0", "max": "highest value, default 100",
+         "color": "bar color"}, use="knob turn")
+class AioNumber:
+    @staticmethod
+    def _range(p):
+        lo, hi = _aio_number(p.get("min", 0)), _aio_number(p.get("max", 100))
+        return (0.0 if lo is None else lo), (100.0 if hi is None else hi)
+
+    def strip(self, app, p):
+        missing = _aio_strip_missing(app, p)
+        if missing:
+            return missing
+        f = app.aio.get(p["feed"])
+        v, (lo, hi) = _aio_number(f["value"]), self._range(p)
+        if v is None:
+            return {"value": _shown(f["value"]), "detail": f["name"], "color": "dim"}
+        return {"value": _shown(v, f["unit"]), "detail": f["name"], "level": max(0, min(1, (v - lo) / max(1e-9, hi - lo))),
+                "color": p.get("color", "amber")}
+
+    async def turn(self, app, p, d):
+        f = app.aio.get(p.get("feed"))
+        if not f:
+            return
+        lo, hi = self._range(p)
+        step = _aio_number(p.get("step", 1)) or 1
+        v = _aio_number(f["value"])
+        v = max(lo, min(hi, (lo if v is None else v) + d * step))
+        app.aio.send(p["feed"], f"{v:g}", wait=0.4)
+
+
 @action("ha.toggle", "Home Assistant: turn a light, switch, fan or similar on or off. Lit while it is on.",
         {**_ENTITY, "color": "color while on; default is the light's own color, or amber"}, use="key, knob push")
 class HaToggle:

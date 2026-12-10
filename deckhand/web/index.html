@@ -123,7 +123,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";  // 1px, so an image is never "broken"
 const TABS = ["Deck", "Screens", "Connections"];
 const S = { tab: TABS.find((t) => "#" + t.toLowerCase() === location.hash) || "Deck", server: null, name: null, work: null, saved: null, sel: { kind: "key", pos: "1" },
-  mode: "edit", faces: { keys: [], segments: [] }, entities: [], problems: [], note: "", pick: null, confirmDelete: null, jsonText: null, jsonProblems: [] };
+  mode: "edit", faces: { keys: [], segments: [] }, entities: [], feeds: [], problems: [], note: "", pick: null, confirmDelete: null, jsonText: null, jsonProblems: [] };
 const RESERVED = ["do", "hold", "confirm", "turn", "push", "tap", "swipe_up", "swipe_down", "label", "sub", "icon", "color", "style", "image"];
 const slug = (t) => t.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 function ago(when) {
@@ -153,6 +153,8 @@ async function poll() {
     S.server = st;
     const haKey = st.ha.connected + ":" + st.ha.entities;
     if (haKey !== S.haKey) { S.haKey = haKey; api("GET", "ha/entities").then((l) => { S.entities = l; }).catch(() => {}); }
+    const aioKey = st.aio.connected + ":" + st.aio.feeds;
+    if (aioKey !== S.aioKey) { S.aioKey = aioKey; api("GET", "aio/feeds").then((l) => { S.feeds = l; }).catch(() => {}); }
     const dirty = S.work && !same(S.work, S.saved);
     banner(); jobsLine();
     // Follow the deck when you change its screen, but not when it moved there by itself.
@@ -445,6 +447,13 @@ function inspector() {
         !st.ha.connected ? "Connect Home Assistant under Connections to pick from your devices."
           : list.length + " to choose from. Type a name or room to search.");
     }
+    if (name === "feed") {
+      return field("Feed", [h("input", { type: "text", class: "mono", value: v || "", list: "dl-feed", placeholder: "temperature",
+        oninput: (e) => set(name, e.target.value) }),
+        h("datalist", { id: "dl-feed" }, S.feeds.map((f) => h("option", { value: f.feed }, f.name + (f.value != null ? " · " + f.value : ""))))],
+        !st.aio.feeds ? "Connect Adafruit IO under Connections to pick from your feeds."
+          : S.feeds.length + " feeds to choose from. Type a name to search.");
+    }
     if (name === "data") return field("Service data (JSON)", h("textarea", { class: "mono", value: v ? JSON.stringify(v) : "",
       oninput: (e) => { try { set("data", e.target.value.trim() ? JSON.parse(e.target.value) : ""); } catch (err) {} } }), hint);
     if (name === "screen") return field("screen", h("select", { onchange: (e) => set(name, e.target.value) }, options(lists.screen, v, "Choose")), hint);
@@ -587,6 +596,27 @@ function haCard(ha) {
       ha.configured ? h("button", { type: "button", onclick: () => api("POST", "ha", { forget: true }).then(poll).then(draw) }, "Forget") : null));
 }
 
+function aioCard(aio) {
+  const head = (ok) => h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot" + (ok ? " ok" : aio.error ? " warn" : "") }), "Adafruit IO");
+  const forget = () => api("POST", "aio", { forget: true }).then(poll).then(draw);
+  if (aio.connected) return h("div", { class: "card" }, head(true),
+    h("div", { style: "font-weight:600" }, "Connected · " + aio.feeds + (aio.feeds === 1 ? " feed" : " feeds")),
+    h("div", { class: "hint" }, "As " + aio.username + ". Keys follow your feeds live."),
+    aio.error ? h("div", { class: "hint" }, "Adafruit IO says: " + aio.error) : null,
+    h("div", { class: "row" }, h("button", { class: "small", onclick: forget }, "Disconnect")));
+  const user = h("input", { type: "text", placeholder: "Your Adafruit IO username", value: aio.username || "", autocomplete: "off" });
+  const key = h("input", { type: "password", placeholder: aio.configured ? "Saved. Paste a new one to replace it" : "Paste key", autocomplete: "off" });
+  return h("div", { class: "card", style: "grid-column:span 2" }, head(false),
+    h("div", { style: "font-weight:600" }, aio.configured ? "Not connected" : "Not set up"),
+    aio.error ? h("div", { class: "problems" }, "Problem: " + aio.error) : null,
+    h("div", { class: "hint" }, "On io.adafruit.com, click the key icon to see your username and Adafruit IO key. The key is stored only on this computer and only ever sent to Adafruit IO."),
+    h("form", { class: "row", style: "align-items:flex-end", onsubmit: (e) => { e.preventDefault();
+        if (user.value.trim() && key.value.trim()) api("POST", "aio", { username: user.value, key: key.value }).then(() => setTimeout(() => poll().then(draw), 2500)); } },
+      h("div", { style: "flex:1 1 220px" }, field("Username", user)), h("div", { style: "flex:1 1 220px" }, field("Adafruit IO key", key)),
+      h("button", { class: "primary", type: "submit" }, "Connect"),
+      aio.configured ? h("button", { type: "button", onclick: forget }, "Forget") : null));
+}
+
 function connectionsTab() {
   const st = S.server;
   const card = (ok, name, status, ...body) => h("div", { class: "card" },
@@ -595,7 +625,7 @@ function connectionsTab() {
   const cmd = "claude mcp add --transport http deckhand http://localhost:" + st.port + "/mcp";
   const cur = (l) => (l.find((d) => d.current) || {}).name || "none";
   return h("div", { class: "page" },
-    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "muted" }, "What the deck can control, and how agents reach it. Everything here stays on this computer.")),
+    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "muted" }, "What the deck can control, and how agents reach it. Keys and tokens you enter here are stored only on this computer.")),
     h("div", { class: "cap" }, "The deck can control"),
     h("div", { class: "grid" },
       card(st.deck.connected, "Stream Deck +", st.deck.connected ? "Connected" : st.deck.problem === "permission" ? "Plugged in, but not allowed to open it" : "Not plugged in",
@@ -628,7 +658,7 @@ function connectionsTab() {
         h("div", { class: "hint" }, "Play, pause, next and previous go to whichever player is active.")),
       card(st.herdr && st.agents.length > 0, st.agent_source === "rex" ? "Rex" : "herdr", !st.herdr ? "Not installed" : st.agents.length + (st.agents.length === 1 ? " agent running" : " agents running"),
         st.agents.map((a) => h("div", { class: "hint" }, a.title + " · " + a.status))),
-      haCard(st.ha)),
+      haCard(st.ha), aioCard(st.aio)),
     h("div", { class: "cap" }, "Agents can reach the deck"),
     h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill, minmax(360px, 1fr))" },
       card(true, "Agents on this computer", "Ready",

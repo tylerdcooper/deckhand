@@ -33,7 +33,8 @@ pressed. "confirm": true makes the key need a one-second hold before "do" runs; 
 that would be annoying to trigger by accident.
 WHEN is an object; every condition in it must be true: "agent": "blocked"|"working"|"done" (any coding
 agent in that state), "mic_in_use": true (an app is using the microphone, e.g. a call), "media": "playing",
-"window": "part of the focused window's app name or title", "ha": {"entity": "...", "state": "..."}.
+"window": "part of the focused window's app name or title", "ha": {"entity": "...", "state": "..."},
+"aio": {"feed": "...", "value": "..."} (an Adafruit IO feed's latest value).
 Leave a position out to keep it blank. An action fills in icon, label and live state by itself,
 so set label/icon only to override. Keys have two looks: plain (white on black) when off or not
 selected, solid (black on a color) when on or selected; actions switch between them from live state.
@@ -72,6 +73,11 @@ TOOLS = [
                     "or a search word. Use the entity ids in ha.* actions.",
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "domain": {"type": "string"},
                                                       "search": {"type": "string"}}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "deck_adafruit_io", "title": "List Adafruit IO feeds",
+     "description": "The owner's Adafruit IO feeds, with name, group and latest value. Optionally filter by a "
+                    "search word. Use the feed keys in aio.* actions.",
+     "inputSchema": {"type": "object", "properties": {"search": {"type": "string"}}},
      "annotations": {"readOnlyHint": True}},
     {"name": "deck_ask", "title": "Ask the owner a question on the deck",
      "description": "Put a short question on the deck's strip with up to 7 answers on its keys, and wait for "
@@ -172,6 +178,8 @@ class Server:
                     "agents": app.agents.summary(),
                     "home_assistant": {**{k: v for k, v in app.ha.summary().items() if k != "url"},
                                        "next": "call deck_home_assistant to list entities by area, domain or search"},
+                    "adafruit_io": {**{k: v for k, v in app.aio.summary().items() if k != "username"},
+                                    "next": "call deck_adafruit_io to list feeds"},
                     "screens": [n for n, _ in app.screens]}
         if tool == "deck_list_screens":
             current = app.shown_name()
@@ -199,6 +207,10 @@ class Server:
             if not app.ha.connected:
                 raise ValueError("Home Assistant is not connected; the owner sets it up under Connections in the app")
             return app.ha.entities(args.get("area"), args.get("domain"), args.get("search"))
+        if tool == "deck_adafruit_io":
+            if not app.aio.feeds:
+                raise ValueError("Adafruit IO is not connected; the owner sets it up under Connections in the app")
+            return app.aio.list(args.get("search"))
         if tool == "deck_show_screen":
             if args.get("name") not in [n for n, _ in app.screens]:
                 raise ValueError(f'no screen named "{args.get("name")}"')

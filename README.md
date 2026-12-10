@@ -10,7 +10,7 @@
 ---
 
 Deckhand runs the Stream Deck + (8 LCD keys, a touch strip and 4 knobs) on a KDE Plasma desktop
-without Elgato's software. It controls sound, music, the desktop, Home Assistant and coding agents.
+without Elgato's software. It controls sound, music, the desktop, Home Assistant, Adafruit IO and coding agents.
 Each screen of keys is one small JSON file, so you can edit screens in the app, write them by hand,
 or let an agent such as Claude write them for you over MCP.
 
@@ -20,7 +20,7 @@ or let an agent such as Claude write them for you over MCP.
   it, drag keys to swap them, copy and paste them, add your own pictures, and undo any change.
 - **Screens that work on their own.** Every key names what it does, so a saved screen just works.
   A screen can also bring itself up when something happens: a call starts, music plays, an agent
-  needs you, or a certain app is in front.
+  needs you, a certain app is in front, or a Home Assistant device or Adafruit IO feed changes.
 - **Safe with agents.** Agents can write screens but can't press keys. A screen that would run
   commands on your computer does nothing until you approve it, in the app or on the deck itself.
 
@@ -54,7 +54,7 @@ http://localhost:7337 and only accepts connections from this computer.
 - **Screens:** order, rename, duplicate or delete screens; approve their commands; read the raw
   JSON; go back to an earlier version; bring back a deleted screen.
 - **Connections:** deck brightness, sleep, the screen to show when the deck is plugged in, and the
-  status of sound, media, the desktop, agents and Home Assistant.
+  status of sound, media, the desktop, agents, Home Assistant and Adafruit IO.
 
 On the deck, swipe sideways along the touch strip to change screens.
 
@@ -71,6 +71,7 @@ back to the computer; touching the deck also wakes it, and that first touch does
 | Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, monitor brightness |
 | Time | Clock, countdown timer |
 | Home Assistant | Toggle, on and off, brightness, color temperature, scenes and scripts, thermostats, media players, numbers, any service |
+| Adafruit IO | Switch a feed between two values, send a value, show a feed's latest value live, turn a knob to change a number feed |
 | Agents | Each coding agent's state (working, needs you, done), jump to it, send it a prompt |
 | Deck | Next screen, home, go to a screen, wait (between steps) |
 | Anything else | Run a shell command, open a link, pick from a list a command produces |
@@ -121,7 +122,7 @@ Agents connect over MCP at `http://localhost:7337/mcp`. For Claude Code:
     claude mcp add --transport http deckhand http://localhost:7337/mcp
 
 They can read the action catalog, list, read, check, save and show screens, look through a screen's
-history and restore it, list Home Assistant devices, and ask you a question on the deck: the
+history and restore it, list Home Assistant devices and Adafruit IO feeds, and ask you a question on the deck: the
 choices appear on the keys, and your press is the answer. They can't press keys or approve commands.
 
 Screens that use `run`, `items_cmd`, `agent.prompt` or `ha.call` do nothing until you approve them.
@@ -138,6 +139,30 @@ from Rex's documentation and hasn't been tried against a real Rex install yet.
 Under **Connections**, enter your Home Assistant address and a long-lived access token (from your
 Home Assistant profile). They are kept in `~/.config/deckhand/ha.json`, readable only by you.
 Deckhand then follows device states live, so keys show whether a light is on and in what color.
+
+## Adafruit IO
+
+Under **Connections**, enter your Adafruit IO username and key (click the key icon on
+[io.adafruit.com](https://io.adafruit.com) to see them). They are kept in `~/.config/deckhand/aio.json`,
+readable only by you, and are only ever sent to Adafruit IO.
+
+Deckhand reads your feed list, then follows every feed live over Adafruit IO's MQTT service, so
+keys show the latest value the moment it changes. A knob turning a number feed sends only once
+you stop turning, which keeps within Adafruit IO's rate limit; if Adafruit IO does say you are
+sending too fast, the message appears on its card. For example:
+
+```json
+{
+  "keys": {
+    "1": { "do": "aio.toggle", "feed": "desk-lamp" },
+    "2": { "do": "aio.value", "feed": "office.temperature" },
+    "3": { "do": "aio.send", "feed": "doorbell", "value": "ring", "label": "Ring" }
+  },
+  "knobs": { "1": { "label": "Fan", "turn": "aio.number", "feed": "fan-speed", "min": 0, "max": 10 } }
+}
+```
+
+`aio.toggle` sends `ON` and `OFF` unless you set `"on"` and `"off"` (for example `"1"` and `"0"`).
 
 ## Troubleshooting
 
@@ -164,7 +189,7 @@ No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidra
 | `render.py` | Drawing keys and the strip; the icon set |
 | `schema.py` | The screen format and its checks |
 | `builtins.py` | Every action |
-| `audio.py`, `media.py`, `desktop.py`, `ha.py`, `agents.py`, `rex.py` | What the actions talk to |
+| `audio.py`, `media.py`, `desktop.py`, `ha.py`, `aio.py`, `agents.py`, `rex.py` | What the actions talk to |
 | `idle.py` | Whether anyone is at the computer (Wayland's ext-idle-notify) |
 | `tray.py`, `launch.py` | The tray icon and the app window |
 | `trust.py`, `history.py` | Approving commands, and earlier versions of screens |

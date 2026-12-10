@@ -75,6 +75,7 @@ class Web:
             "recording": app.audio.recording,
             "herdr": app.agents.available, "agent_source": app.config.get("agents", "herdr"), "agents": app.agents.summary(),
             "ha": app.ha.summary(),
+            "aio": app.aio.summary(),
         }
 
     def api(self, verb, path, body):
@@ -149,6 +150,14 @@ class Web:
                 app.ha.forget()
             else:
                 app.ha.configure(str(body.get("url", "")), str(body.get("token", "")))
+            return {"ok": True}
+        if verb == "GET" and parts == ["aio", "feeds"]:
+            return app.aio.list()
+        if verb == "POST" and parts == ["aio"]:
+            if body.get("forget"):
+                app.aio.forget()
+            else:
+                app.aio.configure(str(body.get("username", "")), str(body.get("key", "")))
             return {"ok": True}
         if verb == "POST" and parts == ["settings"]:
             if "brightness" in body:
