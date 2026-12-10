@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- the D mark in one color, no tile: three keys, half a knob with the pointer cut out; sits on the 16 px grid (8 units = 1 px) -->
+  <g fill="#e8e8e8">
+    <rect x="16" y="8" width="32" height="32" rx="8"/>
+    <rect x="16" y="48" width="32" height="32" rx="8"/>
+    <rect x="16" y="88" width="32" height="32" rx="8"/>
+    <path fill-rule="evenodd" d="M64 8A56 56 0 0 1 64 120A8 8 0 0 1 56 112V16A8 8 0 0 1 64 8ZM72.65 46.3L87.97 33.45A8 8 0 0 1 98.25 45.7L82.93 58.56A8 8 0 0 1 72.65 46.3Z"/>
+  </g>
+</svg>
