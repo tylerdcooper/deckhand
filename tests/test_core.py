@@ -8,7 +8,8 @@ import time
 import unittest
 from pathlib import Path
 
-from deckhand import history, trust
+from deckhand import device, history, trust
+from deckhand.tray import status_text
 from deckhand.schema import check_screen, steps
 
 
@@ -102,6 +103,39 @@ class History(unittest.TestCase):
         history.keep("gone", "{}", "deleted")
         self.assertEqual([d["name"] for d in history.deleted([])], ["gone"])
         self.assertEqual(history.deleted(["gone"]), [])
+
+
+class Plugging(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old, device.SYSFS = device.SYSFS, self.tmp.name
+
+    def tearDown(self):
+        device.SYSFS = self.old
+        self.tmp.cleanup()
+
+    def plug(self, n, hid_id, name):
+        d = Path(self.tmp.name) / f"hidraw{n}" / "device"
+        d.mkdir(parents=True)
+        (d / "uevent").write_text(f"HID_ID=0003:{hid_id}\nHID_NAME={name}\n")
+
+    def test_nothing_plugged_in(self):
+        self.assertEqual(device.scan(), (None, []))
+
+    def test_finds_the_deck_among_other_devices(self):
+        self.plug(3, "0000046D:0000C52B", "Logitech USB Receiver")
+        self.plug(7, "00000FD9:00000084", "Elgato Stream Deck Plus")
+        self.assertEqual(device.scan(), ("/dev/hidraw7", []))
+
+    def test_other_elgato_models_are_named(self):
+        self.plug(2, "00000FD9:00000080", "Elgato Systems GmbH Stream Deck MK.2")
+        self.assertEqual(device.scan(), (None, ["Stream Deck MK.2"]))
+        self.assertIn("only the Stream Deck +", status_text(False, None, ["Stream Deck MK.2"]))
+
+    def test_tray_text(self):
+        self.assertEqual(status_text(True, None, []), "Stream Deck + connected")
+        self.assertIn("asleep", status_text(True, "idle", []))
+        self.assertEqual(status_text(False, None, []), "No Stream Deck + plugged in")
 
 
 if __name__ == "__main__":

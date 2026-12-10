@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- one shape: body with the keys, strip and knobs cut out -->
+  <path fill="#e8e8e8" fill-opacity="0.45" fill-rule="evenodd" d="M20 8h88a16 16 0 0 1 16 16v80a16 16 0 0 1-16 16H20a16 16 0 0 1-16-16V24a16 16 0 0 1 16-16z
+    M12 18v20h20V18z M40 18v20h20V18z M68 18v20h20V18z M96 18v20h20V18z
+    M12 46v20h20V46z M40 46v20h20V46z M68 46v20h20V46z M96 46v20h20V46z
+    M12 74v8h104v-8z
+    M22 91a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M50 91a9 9 0 1 0 0 18a9 9 0 1 0 0-18z
+    M78 91a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M106 91a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"/>
+</svg>

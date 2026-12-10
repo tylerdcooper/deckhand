@@ -17,6 +17,7 @@ from .audio import Audio
 from .builtins import ACTIONS, STRIPS, catalog
 from .desktop import Desktop
 from .ha import HomeAssistant
+from .idle import Idle
 from .media import Media
 from .schema import NEEDS_APPROVAL, PRESS_FIELDS, check_screen, controls, steps
 
@@ -30,7 +31,9 @@ HOLD = 0.5        # seconds a key is held before its "hold" steps run
 CONFIRM = 0.9     # seconds a "confirm" key must be held
 SHOW_KNOB = 2.0   # seconds a knob's own section shows over a full-width strip after it moves
 ASK_LIFE = 900    # seconds a question waits on the deck
-DEFAULTS = {"brightness": 60, "sleep_minutes": 15, "sleep_on_lock": True, "auto_switch": True}
+STATE_FILE = CONFIG_DIR / "state.json"
+DEFAULTS = {"brightness": 60, "sleep_minutes": 15, "sleep_on_lock": True, "auto_switch": True,
+            "on_plug": "last"}   # screen to show when the deck is plugged in: "last" or a screen name
 
 
 def log(*args):
@@ -44,6 +47,11 @@ class App:
         self.agents = Agents()          # replaced in run() when config says "agents": "rex"
         self.ha = HomeAssistant(self._ha_changed)
         self.desktop = Desktop(self._ha_changed)
+        self.idle = Idle(self._idle_changed)
+        self.tray = None
+        self.other_decks = []      # names of Elgato devices plugged in that are not a Stream Deck +
+        self._plugged = asyncio.Event()
+        self._saved_screen = None
         self.timers = {}
         self.overlays = []         # temporary screens (a question, an approval), first one showing
         self.asks = {}
@@ -353,6 +361,13 @@ class App:
             asyncio.create_task(job())
 
     # ---------------------------------------------------------- screens
+    @staticmethod
+    def port():
+        try:
+            return int(json.loads((CONFIG_DIR / "config.json").read_text()).get("port", 7337))
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError, ValueError):
+            return 7337
+
     def load_config(self):
         try:
             self.config.update(json.loads((CONFIG_DIR / "config.json").read_text()))
@@ -677,6 +692,8 @@ class App:
 
     # ----------------------------------- sleep, automatic screens, timers
     def wake(self):
+        if self.asleep:
+            log("deck awake")
         self.asleep = None
         self._last_input = time.monotonic()
         self._drawn = {}
@@ -692,18 +709,31 @@ class App:
             minutes = float(self.config.get("sleep_minutes") or 0)
         except (TypeError, ValueError):
             minutes = 0
+        self.idle.watch(minutes * 60)
         locked = self.desktop.locked and self.config.get("sleep_on_lock", True)
+        # "Idle" means nobody has touched the deck *or* the computer for that long; when the
+        # compositor cannot say, only the deck counts.
+        away = self.idle.idle if self.idle.available else True
+        idle = bool(minutes) and away and time.monotonic() - self._last_input > minutes * 60
         if self.asleep == "lock" and not locked:
             return self.wake()
+        if self.asleep == "idle" and not away:
+            return self.wake()                   # you came back to the computer
         if self.asleep or not self.deck:
             return
-        why = "lock" if locked else "idle" if minutes and time.monotonic() - self._last_input > minutes * 60 else None
+        why = "lock" if locked else "idle" if idle else None
         if why:
             self.asleep = why
+            log("deck asleep:", "the computer is locked" if why == "lock" else f"nothing touched for {minutes:g} minutes")
             try:
                 self.deck.set_brightness(0)
             except OSError:
                 pass
+            self._update_tray()
+
+    def _idle_changed(self):
+        self._sleep_check()
+        self._wake.set()
 
     def when(self, rule):
         """Is a screen's "show_when" true right now? Every condition in it must hold."""
@@ -776,7 +806,7 @@ class App:
             await asyncio.sleep(1)
             for step in (self.media.refresh, self.desktop.refresh, self.load_screens, self._reload_approvals,
                          self.agents.refresh, self._refresh_feeds, self._timer_check, self._ask_check,
-                         self._auto_check, self._sleep_check):
+                         self._auto_check, self._sleep_check, self._remember_screen):
                 try:
                     out = step()
                     if asyncio.iscoroutine(out):
@@ -785,20 +815,59 @@ class App:
                     log(f"{step.__name__} failed: {e!r}")
             self._wake.set()
 
+    def _remember_screen(self):
+        """Keep the screen you chose (not one that showed itself) for the next plug-in or restart."""
+        name = self.shown_name()
+        if name and not self.overlays and not self._auto_to and name != self._saved_screen:
+            self._saved_screen = name
+            try:
+                STATE_FILE.write_text(json.dumps({"screen": name}) + "\n")
+            except OSError:
+                pass
+
+    def _plug_screen(self):
+        want = self.config.get("on_plug") or "last"
+        if want == "last":
+            try:
+                want = json.loads(STATE_FILE.read_text()).get("screen")
+            except (OSError, json.JSONDecodeError, AttributeError):
+                want = None
+        if want in [n for n, _ in self.screens]:
+            self.go_to(want)
+        self._saved_screen = None          # written again on the next tick
+
+    def _update_tray(self):
+        if self.tray:
+            self.tray.update(self.deck is not None, self.asleep, self.other_decks)
+
+    def _device_changed(self, action, node):
+        self._plugged.set()
+        if action == "remove" and self.deck and node == self.deck.path:
+            self._gone = True
+            self._wake.set()
+
     def _reload_approvals(self):
         self._approved = trust.load()
 
     async def _session(self):
         """Run from one plug-in of the deck until it goes away."""
-        path = device.find_path()
+        path, self.other_decks = device.scan()
         if not path:
+            self._update_tray()
             return False
-        self.deck = device.Deck(path)
+        try:
+            self.deck = device.Deck(path)
+        except PermissionError:
+            await asyncio.sleep(1)               # udev may still be granting access to the new device
+            self.deck = device.Deck(path)
         self._events, self._gone, self._drawn, self.asleep = [], False, {}, None
         self._last_input = time.monotonic()
         self.deck_info = {"serial": self.deck.serial(), "firmware": self.deck.firmware()}
         log(f"deck connected: {path} serial {self.deck_info['serial']} firmware {self.deck_info['firmware']}")
         self.deck.set_brightness(self.config.get("brightness", 60))
+        self.overlays = [o for o in self.overlays if o["kind"] != "approve"]
+        self._plug_screen()
+        self._update_tray()
         loop = asyncio.get_running_loop()
         loop.add_reader(self.deck.fd, self._on_readable)
         try:
@@ -816,11 +885,14 @@ class App:
                 self.draw()
         except OSError as e:
             log(f"deck error: {e}")
+            self.deck_info = {}
         finally:
             loop.remove_reader(self.deck.fd)
             self.deck.close()
             self.deck = None
+            self.asleep = None
             log("deck disconnected")
+            self._update_tray()
         return True
 
     async def run(self):
@@ -831,7 +903,10 @@ class App:
         self.load_screens(force=True)
         self.media.refresh()
         self.desktop.refresh()
-        self.desktop.watch_windows(asyncio.get_running_loop())
+        loop = asyncio.get_running_loop()
+        from .tray import Tray
+        self.tray = Tray(self, loop)
+        self.desktop.start(loop, [self.tray.setup])
         self._approved = trust.load()
         await self.agents.refresh()
         tasks = [asyncio.create_task(self.audio.watch(self._audio_changed)), asyncio.create_task(self._tick()),
@@ -841,18 +916,30 @@ class App:
             from .web import Web
             tasks.append(asyncio.create_task(Web(self, port).serve()))
             log(f"app at http://localhost:{port}  (agents: http://localhost:{port}/mcp)")
-        waiting = False
+        watcher = device.monitor(self._device_changed)
+        if watcher:
+            loop.add_reader(watcher.fileno(), watcher.drain)
+        waiting, refused = False, False
         try:
             while True:
+                self._plugged.clear()
                 try:
                     found = await self._session()
+                    refused = False
                 except PermissionError:
-                    log("no permission to open the deck; check udev access for this user")
-                    found = False
+                    if not refused:
+                        log("no permission to open the deck: run ./install.sh --udev once")
+                    found, refused = False, True
+                    self.deck_info = {"problem": "permission"}
                 if not found and not waiting:
-                    log("waiting for a Stream Deck + to be plugged in")
+                    others = f" (also plugged in, not supported: {', '.join(self.other_decks)})" if self.other_decks else ""
+                    log("waiting for a Stream Deck + to be plugged in" + others)
                 waiting = not found
-                await asyncio.sleep(2)
+                # udev says at once when a device comes; looking every 15 s covers anything missed
+                try:
+                    await asyncio.wait_for(self._plugged.wait(), 15 if watcher else 2)
+                except asyncio.TimeoutError:
+                    pass
         finally:
             for t in tasks:
                 t.cancel()
@@ -898,8 +985,13 @@ def main():
         problems = check_screen(json.loads(path.read_text()))
         print("\n".join(problems) or "ok")
         sys.exit(1 if problems else 0)
+    if len(sys.argv) > 1 and sys.argv[1] == "open":
+        from .launch import open_app
+        return open_app(App.port())
     loop = asyncio.new_event_loop()
-    task = loop.create_task(App().run())
+    app = App()
+    task = loop.create_task(app.run())
+    app.stop = task.cancel
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, task.cancel)
     try:

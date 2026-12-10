@@ -47,7 +47,8 @@ class Web:
         app = self.app
         dev = lambda d, cur: {"name": d.label, "current": d.name == cur, "volume": d.volume, "muted": d.muted}
         return {
-            "deck": {"connected": bool(app.deck), **app.deck_info},
+            "deck": {"connected": bool(app.deck), **app.deck_info, "others": app.other_decks,
+                     "idle_watch": app.idle.available},
             "brightness": app.config.get("brightness", 60),
             "port": self.port,
             "current": app.shown_name(),
@@ -56,7 +57,7 @@ class Web:
             "deleted": history.deleted([n for n, _ in app.screens]),
             "actions": catalog(), "strips": strip_catalog(), "icons": render.ICONS, "colors": render.COLORS,
             "images": app.images(),
-            "settings": {k: app.config.get(k) for k in ("sleep_minutes", "sleep_on_lock", "auto_switch")},
+            "settings": {k: app.config.get(k) for k in ("sleep_minutes", "sleep_on_lock", "auto_switch", "on_plug")},
             "asleep": app.asleep,
             "asks": [{"id": a["id"], "question": a["question"], "options": a["options"], "from": a["source"]}
                      for a in app.asks.values() if a["state"] == "waiting"],
@@ -154,6 +155,9 @@ class Web:
                 app.set_order(body["order"])
             if isinstance(body.get("sleep_minutes"), (int, float)) and 0 <= body["sleep_minutes"] <= 600:
                 app.save_config(sleep_minutes=body["sleep_minutes"])
+            plug = body.get("on_plug")
+            if isinstance(plug, str) and (plug == "last" or plug in [n for n, _ in app.screens]):
+                app.save_config(on_plug=plug)
             for flag in ("sleep_on_lock", "auto_switch"):
                 if isinstance(body.get(flag), bool):
                     app.save_config(**{flag: body[flag]})

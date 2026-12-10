@@ -6,22 +6,59 @@ import os
 import struct
 
 HID_ID = "00000FD9:00000084"  # Elgato Stream Deck +
+ELGATO = "00000FD9:"
 KEYS = 8
 KNOBS = 4
 KEY_SIZE = 120
 STRIP_W, STRIP_H = 800, 100
 SEG_W = STRIP_W // KNOBS
 PACKET = 1024
+SYSFS = "/sys/class/hidraw"
+
+
+def scan():
+    """(path of a Stream Deck +, or None; names of other Elgato devices plugged in)."""
+    found, others = None, []
+    for d in sorted(glob.glob(SYSFS + "/hidraw*")):
+        try:
+            text = open(d + "/device/uevent").read()
+        except OSError:
+            continue
+        if HID_ID in text and not found:
+            found = "/dev/" + os.path.basename(d)
+        elif ELGATO in text:
+            name = next((l.split("=", 1)[1] for l in text.splitlines() if l.startswith("HID_NAME=")), "")
+            name = name.replace("Elgato Systems GmbH", "").replace("Elgato", "").strip() or "Elgato device"
+            if name not in others:
+                others.append(name)
+    return found, others
 
 
 def find_path():
-    for d in glob.glob("/sys/class/hidraw/hidraw*"):
-        try:
-            if HID_ID in open(d + "/device/uevent").read():
-                return "/dev/" + os.path.basename(d)
-        except OSError:
-            pass
-    return None
+    return scan()[0]
+
+
+def monitor(on_change):
+    """Call on_change(action, device node) whenever a hidraw device comes or goes.
+
+    Returns the udev monitor (its fileno() is what to wait on), or None when pyudev is missing,
+    in which case the caller falls back to looking every few seconds."""
+    try:
+        import pyudev
+    except ImportError:
+        return None
+    m = pyudev.Monitor.from_netlink(pyudev.Context())
+    m.filter_by("hidraw")
+    m.start()
+
+    def drain():
+        while True:
+            dev = m.poll(timeout=0)
+            if dev is None:
+                return
+            on_change(dev.action, dev.device_node)
+    m.drain = drain
+    return m
 
 
 def _jpeg(img):

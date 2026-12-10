@@ -183,14 +183,16 @@ class Desktop:
         except Exception as e:
             print("desktop:", repr(e), flush=True)
 
-    # ------------------------------------------------------ focused window
-    def watch_windows(self, loop):
-        """Start reporting the focused window. `loop` is the asyncio loop to call back on."""
+    # ---------------------------------------------- the D-Bus listener thread
+    def start(self, loop, setups=()):
+        """Run a GLib main loop on its own thread for everything that listens on D-Bus: the
+        focused-window reports, plus each of `setups` (called with the bus, on that thread).
+        `loop` is the asyncio loop to hand results back to."""
         if not self._bus:
             return
-        threading.Thread(target=self._listen, args=(loop,), daemon=True).start()
+        threading.Thread(target=self._listen, args=(loop, list(setups)), daemon=True).start()
 
-    def _listen(self, loop):
+    def _listen(self, loop, setups):
         try:
             import dbus.service
             from dbus.mainloop.glib import DBusGMainLoop
@@ -210,6 +212,19 @@ class Desktop:
 
             self._name = dbus.service.BusName(BUS_NAME, bus)
             self._receiver = Receiver(bus, "/")
+            for setup in setups:
+                try:
+                    setup(bus)
+                except Exception as e:
+                    print("desktop:", getattr(setup, "__qualname__", setup), "failed:", repr(e), flush=True)
+            # KWin may start after us (at login) or restart: load the script each time it appears.
+            bus.watch_name_owner("org.kde.KWin", lambda name: name and GLib.timeout_add(500, self._load_script, bus))
+            GLib.MainLoop().run()
+        except Exception as e:
+            print("desktop: window tracking is off:", repr(e), flush=True)
+
+    def _load_script(self, bus):
+        try:
             path = os.path.join(tempfile.gettempdir(), f"deckhand-focus-{os.getuid()}.js")
             with open(path, "w") as f:
                 f.write(SCRIPT)
@@ -219,6 +234,7 @@ class Desktop:
                                           timeout=2)
             bus.get_object("org.kde.KWin", f"/Scripting/Script{int(number)}").run(
                 dbus_interface="org.kde.kwin.Script", timeout=2)
-            GLib.MainLoop().run()
+            print("desktop: following the focused window", flush=True)
         except Exception as e:
             print("desktop: window tracking is off:", repr(e), flush=True)
+        return False

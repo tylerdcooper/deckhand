@@ -206,6 +206,8 @@ function statusLine() {
     : d && d.connected && S.server.asleep ? h("span", { class: "row" }, h("span", {}, h("span", { class: "dot" }), "Stream Deck + is asleep"),
         h("button", { class: "small", onclick: () => api("POST", "wake", {}).then(poll) }, "Wake"))
     : d && d.connected ? h("span", {}, h("span", { class: "dot ok" }), "Stream Deck + connected")
+    : d && d.problem === "permission" ? h("span", {}, h("span", { class: "dot warn" }), "Stream Deck + plugged in, but Deckhand may not open it")
+    : d && d.others && d.others.length ? h("span", {}, h("span", { class: "dot warn" }), d.others[0] + " plugged in: only the Stream Deck + works")
     : h("span", {}, h("span", { class: "dot warn" }), "Stream Deck + not plugged in"));
 }
 function draw() {
@@ -593,13 +595,20 @@ function connectionsTab() {
     h("div", {}, h("h1", {}, "Connections"), h("p", { class: "muted" }, "What the deck can control, and how agents reach it. Everything here stays on this computer.")),
     h("div", { class: "cap" }, "The deck can control"),
     h("div", { class: "grid" },
-      card(st.deck.connected, "Stream Deck +", st.deck.connected ? "Connected" : "Not plugged in",
-        st.deck.connected ? h("div", { class: "hint" }, "Serial " + st.deck.serial + " · firmware " + st.deck.firmware) : null,
+      card(st.deck.connected, "Stream Deck +", st.deck.connected ? "Connected" : st.deck.problem === "permission" ? "Plugged in, but not allowed to open it" : "Not plugged in",
+        st.deck.connected ? h("div", { class: "hint" }, "Serial " + st.deck.serial + " · firmware " + st.deck.firmware)
+          : st.deck.problem === "permission" ? h("div", { class: "hint" }, "Run ./install.sh --udev once in the Deckhand folder, then plug the deck in again.")
+          : h("div", { class: "hint" }, "Plug it in at any time: Deckhand picks it up within a second."),
+        st.deck.others && st.deck.others.length ? h("div", { class: "hint" }, "Also plugged in: " + st.deck.others.join(", ") + ". Deckhand only works with the Stream Deck +.") : null,
+        field("When it is plugged in, show", h("select", { onchange: (e) => api("POST", "settings", { on_plug: e.target.value }).then(poll) },
+          [["last", "The screen it was on last"]].concat(st.screens.map((x) => [x.name, x.title])).map(([v, t]) =>
+            h("option", { value: v, selected: (st.settings.on_plug || "last") === v }, t)))),
         field("Brightness", h("input", { type: "range", min: "5", max: "100", value: st.brightness, style: "accent-color:var(--amber)",
           onchange: (e) => api("POST", "settings", { brightness: Number(e.target.value) }) })),
         field("Go dark when untouched for", h("select", { onchange: (e) => api("POST", "settings", { sleep_minutes: Number(e.target.value) }).then(poll) },
           [[0, "Never"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]].map(([v, t]) => h("option", { value: v, selected: Number(st.settings.sleep_minutes) === v }, t))),
-          "Any key, knob or touch wakes it; that first touch does nothing else."),
+          st.deck.idle_watch ? "It stays lit while you are using the computer, and lights up again when you come back. Any key, knob or touch also wakes it; that first touch does nothing else."
+            : "Any key, knob or touch wakes it; that first touch does nothing else."),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.settings.sleep_on_lock,
           onchange: (e) => api("POST", "settings", { sleep_on_lock: e.target.checked }).then(poll) }), "Go dark while the computer is locked"),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.settings.auto_switch,

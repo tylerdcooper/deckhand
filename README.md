@@ -2,6 +2,20 @@
 
 Custom software for an Elgato Stream Deck + on Linux (KDE Plasma). ("Deckhand" is a working name.)
 
+## Install
+
+    ./install.sh             start with every login, tray icon, "Deckhand" in the app launcher
+    ./install.sh --udev      only if the app says it may not open the deck (asks for your password)
+    ./uninstall.sh
+
+Deckhand runs from this folder: after a `git pull`, `systemctl --user restart deckhand`.
+Plug the deck in or out at any time: it is picked up within a second (udev), shows the screen it
+was on last (or the one chosen under Connections), and the tray icon says whether it is there. It
+goes dark when neither the deck nor the computer has been touched for a while (15 minutes by
+default) or the computer is locked, and lights up again when you come back.
+
+## How it works
+
 A background program owns the deck. Each screen is one JSON file in
 `~/.config/deckhand/screens/`; every key and knob in it names what it does, so a screen works on
 its own once written. Edit a file and the deck redraws within a second.
@@ -13,7 +27,8 @@ its own once written. Edit a file and the deck redraws within a second.
     python3 -m deckhand approve NAME     show a screen's commands and approve them
     python3 -m unittest discover -s tests
 
-    systemctl --user status deckhand     the login service (copy deckhand.service to ~/.config/systemd/user/)
+    deckhand open                        open the app in its own window (starts the service if needed)
+    systemctl --user status deckhand     the login service
     journalctl --user -u deckhand -f     its log
 
 ## The app
@@ -59,5 +74,6 @@ actions. No drivers: the deck is read through `/dev/hidraw*`, which a logged-in 
 
 Layout: `device.py` (USB), `render.py` (drawing, icons), `schema.py` (screen format and checks),
 `builtins.py` (actions), `audio.py` / `media.py` / `desktop.py` / `agents.py` / `rex.py` / `ha.py`
-(what actions talk to), `trust.py` (approval), `history.py` (versions), `mcp.py` (agent tools),
+(what actions talk to), `idle.py` (is anyone at the computer: Wayland ext-idle-notify), `tray.py` (tray icon),
+`launch.py` (app window), `trust.py` (approval), `history.py` (versions), `mcp.py` (agent tools),
 `web.py` + `web/index.html` (local app and API), `app.py` (main loop).

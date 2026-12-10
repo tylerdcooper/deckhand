@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- body: lighter rim so it holds its edge on dark panels -->
+  <rect x="4" y="8" width="120" height="112" rx="17" fill="#343434"/>
+  <rect x="6" y="10" width="116" height="108" rx="15" fill="#151515"/>
+  <!-- keys, 4x2 -->
+  <rect x="12" y="18" width="20" height="20" rx="4" fill="#f5a524"/>
+  <rect x="40" y="18" width="20" height="20" rx="4" fill="#555"/>
+  <rect x="68" y="18" width="20" height="20" rx="4" fill="#555"/>
+  <rect x="96" y="18" width="20" height="20" rx="4" fill="#555"/>
+  <rect x="12" y="46" width="20" height="20" rx="4" fill="#555"/>
+  <rect x="40" y="46" width="20" height="20" rx="4" fill="#555"/>
+  <rect x="68" y="46" width="20" height="20" rx="4" fill="#f5a524"/>
+  <rect x="96" y="46" width="20" height="20" rx="4" fill="#555"/>
+  <!-- touch strip -->
+  <rect x="12" y="74" width="104" height="8" rx="3" fill="#f5a524"/>
+  <!-- knobs -->
+  <circle cx="22" cy="100" r="9" fill="#777"/>
+  <circle cx="50" cy="100" r="9" fill="#777"/>
+  <circle cx="78" cy="100" r="9" fill="#777"/>
+  <circle cx="106" cy="100" r="9" fill="#777"/>
+</svg>
