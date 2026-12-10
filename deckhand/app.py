@@ -42,6 +42,15 @@ def log(*args):
     print(time.strftime("%H:%M:%S"), *args, flush=True)
 
 
+
+def split_warnings(text):
+    """claude -p can put notices of its own (like "Warning: this sign-in ends ...") ahead of the
+    agent's reply. Keep them apart, so the reply reads as the reply and the notice gets its own line."""
+    reply, warnings = [], []
+    for line in (text or "").strip().splitlines():
+        (warnings if line.lstrip().lower().startswith("warning:") else reply).append(line)
+    return "\n".join(reply).strip(), [w.strip() for w in warnings]
+
 class App:
     def __init__(self):
         self.audio = Audio()
@@ -683,11 +692,16 @@ class App:
                     proc = await asyncio.create_subprocess_exec(
                         "claude", "-p", prompt, "--allowedTools", "mcp__deckhand", cwd=str(Path.home()),
                         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.STDOUT)
+                        stderr=asyncio.subprocess.PIPE)
                     try:
-                        out, _ = await asyncio.wait_for(proc.communicate(), 300)
-                        job.update(state="done" if proc.returncode == 0 else "failed",
-                                   output=out.decode(errors="replace").strip()[-2000:])
+                        out, err = await asyncio.wait_for(proc.communicate(), 300)
+                        reply, warnings = split_warnings(out.decode(errors="replace"))
+                        errors, more = split_warnings(err.decode(errors="replace"))
+                        warnings += more
+                        if proc.returncode and errors:      # a failure explains itself on stderr
+                            reply = (reply + "\n" + errors).strip()
+                        job.update(state="done" if proc.returncode == 0 else "failed", output=reply[-2000:],
+                                   warning=" ".join(dict.fromkeys(warnings))[:600])
                     except asyncio.TimeoutError:
                         proc.kill()
                         job.update(state="failed", output="No answer after five minutes.")

@@ -212,7 +212,7 @@ let saveTimer = null;
 function changed() {              // the working copy was edited
   paint();
   clearTimeout(saveTimer);
-  S.note = "Saving…"; noteLine();
+  noteLine();
   saveTimer = setTimeout(save, 450);
 }
 async function save() {
@@ -221,14 +221,14 @@ async function save() {
   try {
     const r = await api("PUT", "screens/" + encodeURIComponent(S.name), { screen: sent });
     S.problems = r.problems;
-    if (r.saved) { S.saved = sent; S.note = "Saved, and on the deck"; }
-    else S.note = "Not saved yet";
-  } catch (e) { S.note = "Could not reach Deckhand"; }
+    if (r.saved) { S.saved = sent; S.note = ""; }
+    else S.note = "Not saved: fix this first";
+  } catch (e) { S.note = "Couldn't save: Deckhand isn't running"; }
   noteLine();
 }
 function noteLine() {
   const n = document.getElementById("note"); if (!n) return;
-  n.replaceChildren(h("span", { class: "muted" }, S.note),
+  n.replaceChildren(S.note ? h("div", { class: "problems", style: "font-weight:600" }, S.note) : "",
     ...(S.problems.length ? [h("ul", { class: "problems" }, S.problems.map((p) => h("li", {}, p)))] : []));
 }
 
@@ -302,6 +302,7 @@ function jobsLine() {
   const j = st.jobs[st.jobs.length - 1];
   const key = JSON.stringify(j || null); if (key === S.jobKey) return; S.jobKey = key;
   el.replaceChildren(...(j ? [h("div", { class: "hint" }, (j.state === "running" ? "Working on: " : j.state === "failed" ? "Did not work: " : "Asked: ") + j.text),
+    j.warning ? h("div", { class: "problems" }, "From Claude Code: " + j.warning.replace(/^warning:\s*/i, "")) : null,
     j.output ? h("div", { class: "code out" }, j.output) : null].filter(Boolean) : []));
 }
 function askCard() {
@@ -367,7 +368,7 @@ function deckTab() {
     info && info.needs_approval ? h("div", { class: "notice" }, h("div", {}, "This screen has commands waiting for your approval, so those keys are locked."),
       h("button", { class: "small", onclick: () => { S.tab = "Screens"; S.pick = S.name; draw(); } }, "Review")) : null,
     h("div", { style: "overflow-x:auto; padding:8px 0" }, h("div", { class: "deck", style: "margin:0 auto" }, keys, strip, knobs)),
-    h("div", { id: "note", "aria-live": "polite" }),
+    h("div", { id: "note", "aria-live": "polite", style: "max-width:600px; width:100%; margin:0 auto" }),
     askCard());
   S.jobKey = null; setTimeout(jobsLine, 0);
   return h("div", { class: "layout" }, nav, main, edit ? inspector() : null);
