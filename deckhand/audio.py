@@ -2,7 +2,15 @@
 """PipeWire / PulseAudio state and control through pactl."""
 import asyncio
 import json
+import os
 import re
+from pathlib import Path
+
+# KDE's sound settings keep device renames here, as WirePlumber rules. Deckhand edits the same file,
+# so a name set in either place shows up in both (and in every other app).
+RENAMES = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "wireplumber" / "wireplumber.conf.d" / "00-plasma-pa.conf"
+RULES = {"alsa": "monitor.alsa.rules", "bluez5": "monitor.bluez.rules"}
+NAME_KEYS = ("alsa.card_name", "alsa.long_card_name", "device.description", "device.name", "node.description", "node.nick")
 
 
 async def _run(*args):
@@ -36,6 +44,13 @@ class Device:
         self.label = short_name(self.description)
         self.volume = _percent(raw.get("volume"))
         self.muted = bool(raw.get("mute"))
+        props = raw.get("properties") or {}
+        self.api = props.get("device.api", "")
+        self.hardware = props.get("api.alsa.card.name") or props.get("device.product.name") or ""
+
+    @property
+    def renamable(self):
+        return self.api in RULES
 
     def matches(self, needle):
         needle = (needle or "").lower()
@@ -131,9 +146,41 @@ class Audio:
             try:
                 proc = await asyncio.create_subprocess_exec(
                     "pactl", "subscribe", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                # (Re)connected: the sound server may have restarted, e.g. after a device was
+                # renamed, and a restart sends no change events. Read everything again.
+                on_change()
                 async for line in proc.stdout:
                     if any(w in line for w in (b"sink", b"source", b"server")):
                         on_change()
             except (OSError, asyncio.IncompleteReadError):
                 pass
             await asyncio.sleep(2)
+
+    # renaming ------------------------------------------------------------
+    async def rename(self, dev, new_name):
+        """Give a device a new name everywhere, as KDE's sound settings do: a WirePlumber rule, then a
+        restart of WirePlumber so it takes effect (sound cuts out for a moment). An empty name, or
+        the hardware's own name, removes the rule and so goes back to the original name."""
+        if not dev.renamable:
+            raise ValueError("this device can't be renamed")
+        new_name = " ".join(str(new_name or "").split())[:60]
+        try:
+            text = RENAMES.read_text() if RENAMES.exists() else ""
+            conf = json.loads(text) if text.strip() else {}
+        except (OSError, json.JSONDecodeError):
+            raise ValueError(f"can't read {RENAMES}, so nothing was changed")
+        if not isinstance(conf, dict):
+            raise ValueError(f"{RENAMES} isn't in the expected form, so nothing was changed")
+        for section in ("monitor.alsa.rules", "monitor.bluez-midi.rules", "monitor.bluez.rules"):
+            conf.setdefault(section, [])
+        rules = conf[RULES[dev.api]]
+        rules[:] = [r for r in rules if not any(m.get("node.name") == dev.name for m in r.get("matches", []))]
+        if new_name and new_name != dev.hardware:
+            rules.append({"actions": {"update-props": {k: new_name for k in NAME_KEYS}},
+                          "matches": [{"node.name": dev.name, "port.monitor": "!true"}]})
+        RENAMES.parent.mkdir(parents=True, exist_ok=True)
+        tmp = RENAMES.with_suffix(".tmp")
+        tmp.write_text(json.dumps(conf, indent=4) + "\n")
+        tmp.replace(RENAMES)
+        dev.description = dev.label = new_name or dev.hardware
+        await _run("systemctl", "--user", "restart", "wireplumber")

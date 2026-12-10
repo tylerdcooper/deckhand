@@ -614,6 +614,30 @@ function haCard(ha) {
       ha.configured ? h("button", { type: "button", onclick: () => api("POST", "ha", { forget: true }).then(poll).then(draw) }, "Forget") : null));
 }
 
+// One output or microphone, with its name and a way to rename it.
+function soundRow(kind, d) {
+  const editing = S.renaming === kind + ":" + d.id;
+  const original = d.hardware && d.hardware !== d.name ? h("div", { class: "hint" }, d.hardware) : null;
+  const head = h("div", { style: "flex:1 1 140px; min-width:0" },
+    h("div", { style: "font-weight:600; overflow-wrap:anywhere" }, d.name, d.current ? h("span", { class: "hint", style: "font-weight:400" }, " · in use") : null), original);
+  if (!editing) return h("div", { class: "row", style: "align-items:center; flex-wrap:nowrap" }, head,
+    d.renamable ? h("button", { class: "small", style: "flex:none", onclick: () => { S.renaming = kind + ":" + d.id; S.renameError = ""; S.renameFocus = true; draw(); } }, "Rename") : null);
+  const input = h("input", { type: "text", value: d.name, maxlength: "60", "aria-label": "New name for " + d.name });
+  if (S.renameFocus) { S.renameFocus = false; setTimeout(() => { input.focus(); input.select(); }); }
+  const save = (to) => { S.renameBusy = true; draw();
+    api("POST", "audio/rename", { kind, id: d.id, to }).then((r) => {
+      S.renameBusy = false;
+      if (r && r.ok) { S.renaming = null; S.renameError = ""; } else S.renameError = (r && r.error) || "That didn't work.";
+      return poll(); }).then(draw); };
+  return h("form", { class: "col", style: "gap:6px", onsubmit: (e) => { e.preventDefault(); save(input.value); } },
+    input,
+    h("div", { class: "row" },
+      h("button", { class: "primary small", type: "submit", disabled: S.renameBusy }, S.renameBusy ? "Renaming…" : "Save"),
+      h("button", { class: "small", type: "button", onclick: () => { S.renaming = null; draw(); } }, "Cancel"),
+      d.hardware && d.hardware !== d.name ? h("button", { class: "small", type: "button", onclick: () => save("") }, "Use “" + d.hardware + "”") : null),
+    S.renameError ? h("div", { class: "problems" }, S.renameError) : null);
+}
+
 function aioCard(aio) {
   const head = (ok) => h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot" + (ok ? " ok" : aio.error ? " warn" : "") }), "Adafruit IO");
   const forget = () => api("POST", "aio", { forget: true }).then(poll).then(draw);
@@ -669,8 +693,10 @@ function connectionsTab() {
         h("div", { class: "hint" }, "Night Light is " + (st.desktop.night_light ? "on" : "off") + (st.desktop.window ? " · in front: " + st.desktop.window : "")),
         h("div", { class: "hint" }, st.recording.length ? "Using the microphone: " + st.recording.join(", ") : "No app is using the microphone")),
       card(st.outputs.length > 0, "Sound", st.outputs.length + " outputs, " + st.inputs.length + " microphones",
-        h("div", { class: "hint" }, "Playing through " + cur(st.outputs)), h("div", { class: "hint" }, "Listening on " + cur(st.inputs)),
-        h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound")),
+        h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound"),
+        h("div", { class: "cap", style: "margin-top:6px" }, "Outputs"), st.outputs.map((d) => soundRow("output", d)),
+        h("div", { class: "cap", style: "margin-top:6px" }, "Microphones"), st.inputs.map((d) => soundRow("input", d)),
+        h("div", { class: "hint" }, "Renaming changes the name everywhere, the same as in KDE's sound settings. Sound cuts out for a moment while it switches.")),
       card(!!st.media.player, "Media player", st.media.player ? st.media.player + (st.media.playing ? " is playing" : " is paused") : "None found",
         st.media.title ? h("div", { class: "hint" }, st.media.title) : null,
         h("div", { class: "hint" }, "Play, pause, next and previous go to whichever player is active.")),

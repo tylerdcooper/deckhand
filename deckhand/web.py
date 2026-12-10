@@ -47,7 +47,8 @@ class Web:
 
     def state(self):
         app = self.app
-        dev = lambda d, cur: {"name": d.label, "current": d.name == cur, "volume": d.volume, "muted": d.muted}
+        dev = lambda d, cur: {"name": d.label, "id": d.name, "hardware": d.hardware, "renamable": d.renamable,
+                              "current": d.name == cur, "volume": d.volume, "muted": d.muted}
         return {
             "deck": {"connected": bool(app.deck), **app.deck_info, "others": app.other_decks,
                      "idle_watch": app.idle.available},
@@ -151,6 +152,20 @@ class Web:
             else:
                 app.ha.configure(str(body.get("url", "")), str(body.get("token", "")))
             return {"ok": True}
+        if verb == "POST" and parts == ["audio", "rename"]:
+            devices = app.audio.outputs if body.get("kind") == "output" else app.audio.inputs
+            dev = next((d for d in devices if d.name == body.get("id")), None)
+
+            async def rename():
+                if not dev:
+                    return {"ok": False, "error": "that device is gone"}
+                try:
+                    await app.audio.rename(dev, str(body.get("to", "")))
+                except ValueError as e:
+                    return {"ok": False, "error": str(e)}
+                app._audio_changed()
+                return {"ok": True}
+            return rename()
         if verb == "GET" and parts == ["aio", "feeds"]:
             return app.aio.list()
         if verb == "POST" and parts == ["aio"]:
@@ -214,6 +229,8 @@ class Web:
                 return await reply("200 OK", json.dumps(out).encode()) if out else await reply("202 Accepted")
             if path.startswith("/api/"):
                 out = self.api(verb, path, body if isinstance(body, dict) else {})
+                if asyncio.iscoroutine(out):
+                    out = await out
                 if out is not None:
                     return await reply("200 OK", json.dumps(out).encode())
             await reply("404 Not Found")
