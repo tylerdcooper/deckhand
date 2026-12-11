@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Open the Deckhand app in its own window."""
+import os
 import shutil
 import subprocess
 import time
 import urllib.request
+from pathlib import Path
 
 APP_ID = "deckhand"
 BROWSERS = ("google-chrome", "google-chrome-stable", "chromium-browser", "chromium", "brave-browser",
@@ -33,11 +35,18 @@ def open_window(port=7337):
     """A Chromium-family browser opens it as an app window (no tabs or address bar); anything
     else opens it as an ordinary tab in the default browser."""
     browser = next((b for b in BROWSERS if shutil.which(b)), None)
-    cmd = [browser, "--app=" + url(port, WINDOW_HOST)] if browser else ["xdg-open", url(port)]
+    # Its own browser profile, so the window is its own process: otherwise Chrome hands it to the
+    # running browser and the taskbar files it under Chrome, with no Deckhand icon.
+    profile = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "deckhand" / "window"
+    cmd = ([browser, "--app=" + url(port, WINDOW_HOST), f"--user-data-dir={profile}", "--no-first-run",
+            "--no-default-browser-check"] if browser else ["xdg-open", url(port)])
     # In its own systemd scope, so the window outlives a restart of the Deckhand service.
     if shutil.which("systemd-run"):
+        # Named app-<desktop id>-<random>.scope, as the XDG spec asks (Chrome may move itself to a
+        # scope of its own; the app id above is what the taskbar matches either way).
+        unit_id = DESKTOP_ID.replace("-", "\\x2d")
         cmd = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit",
-               f"app-deckhand-window-{int(time.time())}"] + cmd
+               f"app-{unit_id}-{int(time.time())}.scope"] + cmd
     subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)
 
