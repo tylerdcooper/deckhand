@@ -1,13 +1,27 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """An isolated upstream and clone exercise real Git without touching a user's checkout."""
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import auto_update as updater
+
+
+class OlderDesktop(unittest.TestCase):
+    def test_first_restart_waits_for_keep_awake(self):
+        state = dict(desktop=dict(awake=True), deck=dict(connected=True), asks=[], approving=None)
+        with patch.object(updater.http.client, "HTTPConnection") as connect, tempfile.TemporaryDirectory() as home:
+            with patch.object(Path, "home", return_value=Path(home)):
+                for awake in (True, False):
+                    state["desktop"]["awake"] = awake
+                    legacy = Mock(status=200)
+                    legacy.read.return_value = json.dumps(state).encode()
+                    connect.return_value.getresponse.side_effect = [Mock(status=404), legacy]
+                    self.assertEqual(updater.status(), dict(tree="legacy", busy=awake, connected=True))
 
 
 class AutoUpdate(unittest.TestCase):
@@ -48,6 +62,11 @@ class AutoUpdate(unittest.TestCase):
         self.commit("deckhand/app.py", "updated")
         updater.update()
         self.assertEqual(Path("deckhand/app.py").read_text(), "updated")
+        self.restart.assert_called_once_with(updater.git("rev-parse", "HEAD:deckhand"), True)
+
+    def test_existing_checkout_restarts_old_process_without_pulling(self):
+        self.state["tree"] = "legacy"
+        updater.update()
         self.restart.assert_called_once_with(updater.git("rev-parse", "HEAD:deckhand"), True)
 
     def test_local_or_busy_skipped(self):

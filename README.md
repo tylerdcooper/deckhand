@@ -79,7 +79,7 @@ run `./install.sh --udev` once. It asks for your password to add a udev rule for
 
 ## Automatic updates on Linux
 
-To follow the official [GitHub main branch](https://github.com/tylerdcooper/deckhand/tree/main), clone the repository over HTTPS and run `./install.sh --auto-update` from that directory. This is optional. It installs a systemd user timer that checks two minutes after login and every 15 minutes after each check. It runs independently of your editor and any AI agent. Updates execute code from main as your desktop user, including the incoming Python tests. Use this only if you trust that branch.
+To follow the official [GitHub main branch](https://github.com/tylerdcooper/deckhand/tree/main), clone the repository over HTTPS and run `./install.sh --auto-update` from that directory. This is optional. It installs a systemd user timer that checks two minutes after login and every 15 minutes after each check. It runs independently of your editor and any AI agent. Enabling the timer leaves an existing Deckhand session running until the first safe update check. Updates execute code from main as your desktop user, including the incoming Python tests. Use this only if you trust that branch.
 
 The updater waits for a clean main checkout, a running Deckhand service and the local web interface. It defers while Keep Awake, timers, questions, command approvals, active commands or recent deck input are in progress. A disconnected deck can update too. An offline check retries on the next interval.
 

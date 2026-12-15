@@ -131,11 +131,13 @@ systemctl --user daemon-reload
 # Older installs were wanted by default.target; move it to the desktop session.
 systemctl --user disable deckhand.service >/dev/null 2>&1 || true
 systemctl --user enable deckhand.service
-systemctl --user restart deckhand.service
-
 if [ "$updates" = yes ]; then
+    # Let the updater decide when an existing session is ready to restart.
+    systemctl --user start deckhand.service
     systemctl --user enable --now deckhand-update.timer
     echo "Automatic updates are on. Check with systemctl --user status deckhand-update.timer"
+else
+    systemctl --user restart deckhand.service
 fi
 echo "Deckhand is installed and running."
 echo "  App:      Deckhand in the app launcher, the tray icon, or  deckhand open"

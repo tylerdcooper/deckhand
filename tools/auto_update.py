@@ -2,7 +2,6 @@
 """User service that updates a clean, running Deckhand installation."""
 import http.client
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -43,7 +42,17 @@ def status():
         response = conn.getresponse()
         if response.status == 200:
             return json.loads(response.read())
-    except (OSError, ValueError, http.client.HTTPException):
+        if response.status == 404:
+            # An older process can keep running during install. Protect its Keep Awake
+            # inhibition and pending questions until the first safe restart.
+            conn.close()
+            conn.request("GET", "/api/state")
+            response = conn.getresponse()
+            if response.status == 200:
+                state = json.loads(response.read())
+                busy = state["desktop"]["awake"] or state["asks"] or state["approving"]
+                return {"tree": "legacy", "busy": bool(busy), "connected": state["deck"]["connected"]}
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         pass
     finally:
         conn.close()
@@ -86,14 +95,13 @@ def update():
     if git("remote", "get-url", "origin").removesuffix(".git") != ORIGIN:
         return "Skipped. Expected the official Deckhand HTTPS origin."
     before = git("rev-parse", "HEAD")
-    state = status()
-    if not state or not state.get("tree") or state["busy"]:
-        return "Deferred. Deckhand is busy or its local update status is unavailable."
-
     git("fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin",
         "refs/heads/main:refs/remotes/origin/main")
     target = git("rev-parse", "refs/remotes/origin/main")
     tree = git("rev-parse", target + ":deckhand")
+    state = status()
+    if not state or not state.get("tree") or state["busy"]:
+        return f"Checked {target[:10]}. Deferred while Deckhand is busy or unavailable."
     if target == before and state["tree"] == tree:
         return "Up to date at " + target[:10]
     if git("merge-base", before, target) != before:
