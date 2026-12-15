@@ -171,6 +171,20 @@ class Input:
             await app.audio.use_input(dev)
 
 
+@action("audio.next_input", "Switch to the next microphone. Shows the current microphone.", use="key, knob push")
+class NextInput:
+    def look(self, app, p):
+        current = app.audio.input()
+        return {"icon": "mic", "label": "Input", "sub": current.label if current else "No mic",
+                "style": "plain" if app.audio.inputs else "dim"}
+
+    async def press(self, app, p):
+        devices = app.audio.inputs
+        if devices:
+            current = next((i for i, dev in enumerate(devices) if dev.name == app.audio.default_input), -1)
+            await app.audio.use_input(devices[(current + 1) % len(devices)])
+
+
 @action("audio.browse_inputs", "Turn: step through microphones without switching. Pair with audio.use_input.",
         use="knob turn")
 class BrowseInputs:
@@ -1020,18 +1034,35 @@ class DesktopDnd:
         app.desktop.toggle_dnd()
 
 
-@action("desktop.keep_awake", "Block sleep and screen locking, like the \"Manually block sleep and screen "
-        "locking\" switch in Plasma's power applet. Lit while on; quitting Deckhand lifts it.", use="key, knob push")
+@action("desktop.keep_awake", "Turn right to stay awake or left for automatic sleep. As a key, toggle the "
+        "block. Pair the knob with desktop.sleep on push.", use="key, knob turn, knob push")
 class DesktopKeepAwake:
     def look(self, app, p):
-        if not app.desktop.available:
-            return {"icon": "lock", "label": "Block sleep", "sub": "not available", "style": "dim"}
-        if app.desktop.awake:
-            return {"icon": "lock-off", "label": "Block sleep", "sub": "on", "style": "solid", "color": p.get("color", "amber")}
-        return {"icon": "lock", "label": "Block sleep", "sub": "off"}
+        label, detail, icon, color = app.desktop.power_display(key=True)
+        return {"icon": icon, "label": label, "sub": detail, "color": color,
+                "style": "solid" if color in ("amber", "red") else "dim" if color == "dim" else "plain"}
+
+    def strip(self, app, p):
+        value, detail, icon, color = app.desktop.power_display(push_sleep=p.get("push") == "desktop.sleep")
+        return {"value": value, "detail": detail, "icon": icon, "color": color}
+
+    async def turn(self, app, p, d):
+        if d:
+            app.desktop.set_awake(d > 0)
 
     async def press(self, app, p):
         app.desktop.toggle_awake()
+
+
+@action("desktop.sleep", "Suspend the computer only when Stay awake is off and Plasma confirms the state.",
+        use="key, knob push")
+class DesktopSleep:
+    def look(self, app, p):
+        blocked = app.desktop.awake or not app.desktop.power_ready
+        return {"icon": "moon", "label": "Sleep", "style": "dim" if blocked else "plain"}
+
+    async def press(self, app, p):
+        app.desktop.sleep()
 
 
 @action("desktop.brightness", "Turn: brightness of your monitors.",

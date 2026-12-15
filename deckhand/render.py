@@ -167,7 +167,7 @@ def key_image(spec):
 
 
 def segment_image(spec):
-    """spec: label, value, detail, level (0-1 or None), color."""
+    """spec: label, value, detail, optional icon, level (0-1 or None), color."""
     spec = spec or {}
     accent = color(spec.get("color"), "dim")
     img = Image.new("RGB", (SEG_W, STRIP_H), BLACK)
@@ -176,8 +176,14 @@ def segment_image(spec):
     d.text((pad, 8), _fit(d, (spec.get("label") or "").upper(), font(13, "Bold"), width),
            font=font(13, "Bold"), fill=accent)
     value = spec.get("value") or ""
-    f_value = next((font(s) for s in (26, 22, 19) if d.textlength(value, font=font(s)) <= width), font(19))
-    d.text((pad, 46), _fit(d, value, f_value, width), font=f_value, fill="#ffffff", anchor="lm")
+    left, room = pad, width
+    if spec.get("icon"):
+        mark = icon(spec["icon"], 29, accent)
+        img.paste(mark, (pad, 30), mark)
+        left, room = pad + 37, width - 37
+    sizes = (22, 19) if spec.get("icon") else (26, 22, 19)
+    f_value = next((font(s) for s in sizes if d.textlength(value, font=font(s)) <= room), font(19))
+    d.text((left, 46), _fit(d, value, f_value, room), font=f_value, fill="#ffffff", anchor="lm")
     d.text((pad, 63), _fit(d, spec.get("detail") or "", font(14, "Regular"), width),
            font=font(14, "Regular"), fill="#a3a8b0")
     level = spec.get("level")

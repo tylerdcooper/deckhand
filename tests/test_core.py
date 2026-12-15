@@ -190,37 +190,102 @@ class AdafruitIOTests(unittest.TestCase):
 
 
 class KeepAwake(unittest.TestCase):
-    def test_toggle_holds_and_releases_both_inhibitions(self):
-        from types import SimpleNamespace
-        from deckhand.desktop import Desktop
-        calls = []
+    def setUp(self):
+        from unittest.mock import Mock
+        from deckhand.app import App
+        from deckhand.desktop import INHIBITORS, POWER
+        self.app = App()
+        self.d = self.app.desktop
+        self.d._bus = Mock()
+        self.apps = {}
+        self.d._power_blocks = lambda: self.apps
+        self.power, self.screen, self.suspend = Mock(), Mock(), Mock()
+        self.power.Inhibit.return_value = 11
+        self.screen.Inhibit.return_value = 22
+        self.suspend.CanSuspend.return_value = True
+        objects = {INHIBITORS[0][0]: self.power, INHIBITORS[1][0]: self.screen, POWER: self.suspend}
+        self.d._obj = lambda service, path: objects[service]
+        self.d._refresh_power()
+        self.knob = {"label": "Power", "turn": "desktop.keep_awake", "push": "desktop.sleep"}
+        self.app.screens = [("audio", {"screen": "audio", "knobs": {"4": self.knob}})]
 
-        class Obj:
-            def __init__(self, path):
-                self.path = path
+    def test_directions_and_sleep_gate(self):
+        async def exercise():
+            self.assertFalse(check_screen(self.app.screens[0][1]))
+            self.assertEqual(self.app._segment(self.knob)["icon"], "moon")
+            for ticks in (3, 1, 0):
+                await self.app.handle(("turn", 3, ticks))
+            self.assertTrue(self.d.awake)
+            self.power.Inhibit.assert_called_once()
+            self.screen.Inhibit.assert_called_once()
+            await self.app.handle(("push", 3, True))
+            self.suspend.Suspend.assert_not_called()
+            self.apps["deckhand"] = {"sleep", "idle"}
+            self.d._refresh_power()
+            self.assertEqual(self.app._segment(self.knob)["icon"], "coffee")
+            self.assertTrue(self.d.power_verified)
+            await self.app.handle(("turn", 3, -2))
+            self.assertEqual(self.power.UnInhibit.call_args.args, (11,))
+            self.assertEqual(self.screen.UnInhibit.call_args.args, (22,))
+            self.apps.clear()
+            await self.app.handle(("turn", 3, -1))
+            self.assertFalse(self.d.awake)
+            self.suspend.Suspend.assert_not_called()
+            await self.app.handle(("push", 3, True))
+            await self.app.handle(("push", 3, False))
+            self.suspend.Suspend.assert_called_once()
+        asyncio.run(exercise())
 
-            def __getattr__(self, name):
-                def call(*args, **kw):
-                    calls.append((self.path, name, args))
-                    return {"AddInhibition": 11, "Inhibit": 22}.get(name)
-                return call
+    def test_manual_switch_and_unknown_state_veto_sleep(self):
+        self.apps["org.kde.plasmashell"] = {"sleep", "idle"}
+        self.d.sleep()
+        self.d.set_awake(True)
+        self.d.set_awake(False)
+        self.assertTrue(self.d.plasma_awake)
+        self.assertEqual(self.app._segment(self.knob)["detail"], "On in Plasma")
+        self.power.Inhibit.assert_not_called()
+        self.power.UnInhibit.assert_not_called()
+        self.d._power_blocks = lambda: 1 / 0
+        self.d.sleep()
+        self.assertFalse(self.d.power_ready)
+        self.suspend.Suspend.assert_not_called()
 
-        d = Desktop()
-        d._dbus = SimpleNamespace(UInt32=int)
-        d._bus = SimpleNamespace(get_object=lambda service, path: Obj(path))
-        d.available = True
-        app = SimpleNamespace(desktop=d)
+    def test_key_and_failed_inhibitor(self):
         key = ACTIONS["desktop.keep_awake"]
-        self.assertEqual(key.look(app, {})["icon"], "lock")
-        asyncio.run(key.press(app, {}))
-        self.assertTrue(d.awake)
-        self.assertEqual(key.look(app, {})["icon"], "lock-off")
-        self.assertEqual([c[1] for c in calls], ["AddInhibition", "Inhibit"])
-        self.assertEqual(calls[0][2][0], 5)   # no sleep, no screen dimming
-        asyncio.run(key.press(app, {}))
-        self.assertFalse(d.awake)
-        self.assertEqual(calls[2:], [("/org/kde/Solid/PowerManagement/PolicyAgent", "ReleaseInhibition", (11,)),
-                                     ("/ScreenSaver", "UnInhibit", (22,))])
+        self.assertEqual(key.look(self.app, {})["icon"], "moon")
+        asyncio.run(key.press(self.app, {}))
+        self.assertEqual(key.look(self.app, {})["icon"], "coffee")
+        asyncio.run(key.press(self.app, {}))
+        self.assertFalse(self.d.awake)
+        self.screen.Inhibit.side_effect = RuntimeError("screen saver unavailable")
+        self.d.set_awake(True)
+        self.assertFalse(self.d.awake)
+        self.assertEqual(self.power.UnInhibit.call_count, 2)
+        self.assertEqual(self.app._segment(self.knob)["color"], "red")
+        self.d.sleep()
+        self.suspend.Suspend.assert_not_called()
+
+    def test_release_failure_can_be_retried(self):
+        self.d.set_awake(True)
+        self.screen.UnInhibit.side_effect = [RuntimeError("busy"), None]
+        self.d.set_awake(False)
+        self.d.sleep()
+        self.suspend.Suspend.assert_not_called()
+        self.assertTrue(self.d.awake)
+        self.d.set_awake(False)
+        self.assertFalse(self.d.awake)
+        self.power.UnInhibit.assert_called_once()
+        self.assertEqual(self.screen.UnInhibit.call_count, 2)
+
+    def test_mic_cycle_wraps(self):
+        from unittest.mock import AsyncMock
+        from types import SimpleNamespace
+        audio = self.app.audio
+        audio.inputs = [SimpleNamespace(name="A", label="A"), SimpleNamespace(name="B", label="B")]
+        audio.default_input = "B"
+        audio.use_input = AsyncMock()
+        asyncio.run(ACTIONS["audio.next_input"].press(self.app, {}))
+        audio.use_input.assert_awaited_once_with(audio.inputs[0])
 
 
 if __name__ == "__main__":

@@ -133,6 +133,22 @@ Any of these can be a list of steps run in order. Knobs respond to turning, push
 and the strip section above each knob responds to tapping and swiping up or down. The strip can
 also show one thing across its full width: the clock, what's playing, or your own text.
 
+### Sleep control on KDE Plasma
+
+Use this assignment for the far-right knob in a screen’s `knobs` object.
+
+```json
+{
+  "4": { "label": "Power", "turn": "desktop.keep_awake", "push": "desktop.sleep" }
+}
+```
+
+Turn right for **Stay awake** (coffee) or left for **Auto sleep** (moon). Multiple clicks in the same direction select the same mode. Press to suspend only in Auto sleep. Turning left restores normal idle behavior. It never suspends the computer by itself. The deck’s own display timeout is separate.
+
+Deckhand asks KDE for sleep and screen-lock blocks through the [same two interfaces as the battery widget](https://github.com/KDE/powerdevil/blob/master/applets/batterymonitor/plugin/inhibitmonitor_p.cpp). It checks the active requests with PowerDevil, which can take several seconds. Deckhand releases its requests on exit. The [battery widget’s manual switch](https://github.com/KDE/powerdevil/blob/master/applets/batterymonitor/main.qml) controls its own requests. If the strip says **On in Plasma**, turn that switch off in Power and Battery. Other apps and system policies can also affect idle sleep.
+
+A key assigned `desktop.keep_awake` toggles the same Deckhand setting. Use `audio.next_input` on a spare key to cycle microphones when the input knob is used for power.
+
 ## Screens
 
 Screens live in `~/.config/deckhand/screens/`, one JSON file each, and the deck redraws within a
