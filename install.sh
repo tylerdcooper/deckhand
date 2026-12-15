@@ -5,6 +5,7 @@
 # Runs from this folder, so a `git pull` followed by `systemctl --user restart deckhand` updates it.
 #
 #   ./install.sh           install or update
+#   ./install.sh --auto-update    also check GitHub for tested updates every 15 minutes
 #   ./install.sh --udev    also let logged-in users open the deck (asks for your password once;
 #                          only needed if the app says it may not open the deck)
 #   ./uninstall.sh         remove it again
@@ -21,6 +22,22 @@ import PIL, gi, dbus
 gi.require_version("Rsvg", "2.0")
 from gi.repository import Rsvg
 EOF
+
+updates=no
+udev=no
+for option in "$@"; do
+    case "$option" in
+        --auto-update) updates=yes ;;
+        --udev) udev=yes ;;
+        *) echo "Usage: ./install.sh [--udev] [--auto-update]" >&2; exit 2 ;;
+    esac
+done
+if [ "$updates" = yes ]; then
+    case "$(git -C "$here" remote get-url origin)" in
+        https://github.com/tylerdcooper/deckhand|https://github.com/tylerdcooper/deckhand.git) ;;
+        *) echo "Auto-update needs the official Deckhand HTTPS Git checkout." >&2; exit 1 ;;
+    esac
+fi
 
 mkdir -p "$units" "$apps" "$icons" "$bin"
 
@@ -41,6 +58,38 @@ RestartSec=3
 [Install]
 WantedBy=graphical-session.target
 EOF
+
+# Keep the scheduled entry point outside the checkout so local edits or branch switches
+# cannot change what the timer runs. Reinstall to pick up changes to this helper.
+if [ "$updates" = yes ] || [ -f "$units/deckhand-update.timer" ]; then
+    mkdir -p "$HOME/.local/lib/deckhand"
+    install -m 0644 "$here/tools/auto_update.py" "$HOME/.local/lib/deckhand/auto_update.py"
+    cat > "$units/deckhand-update.service" <<EOF
+[Unit]
+Description=Check GitHub for Deckhand updates
+
+[Service]
+Type=oneshot
+WorkingDirectory=$here
+ExecStart=/usr/bin/python3 -I %h/.local/lib/deckhand/auto_update.py
+Environment=GIT_TERMINAL_PROMPT=0
+TimeoutStartSec=6min
+UMask=0077
+EOF
+    cat > "$units/deckhand-update.timer" <<EOF
+[Unit]
+Description=Check for Deckhand updates every 15 minutes
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=15min
+AccuracySec=30s
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+fi
 
 # The command line: `deckhand open`, `deckhand approve`, `deckhand --catalog` ...
 cat > "$bin/deckhand" <<EOF
@@ -69,7 +118,7 @@ EOF
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$apps" || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$(dirname "$(dirname "$icons")")" 2>/dev/null || true
 
-if [ "${1:-}" = "--udev" ]; then
+if [ "$udev" = yes ]; then
     # uaccess gives whoever is logged in at the screen read/write access to Elgato decks.
     echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", TAG+="uaccess"' |
         sudo tee /etc/udev/rules.d/70-deckhand.rules >/dev/null
@@ -84,6 +133,10 @@ systemctl --user disable deckhand.service >/dev/null 2>&1 || true
 systemctl --user enable deckhand.service
 systemctl --user restart deckhand.service
 
+if [ "$updates" = yes ]; then
+    systemctl --user enable --now deckhand-update.timer
+    echo "Automatic updates are on. Check with systemctl --user status deckhand-update.timer"
+fi
 echo "Deckhand is installed and running."
 echo "  App:      Deckhand in the app launcher, the tray icon, or  deckhand open"
 echo "  Log:      journalctl --user -u deckhand -f"

@@ -77,6 +77,22 @@ and then `systemctl --user restart deckhand`. `./uninstall.sh` removes it all an
 Most systems already let the logged-in user open the deck. If the app says it isn't allowed to,
 run `./install.sh --udev` once. It asks for your password to add a udev rule for Elgato devices.
 
+## Automatic updates on Linux
+
+To follow the official [GitHub main branch](https://github.com/tylerdcooper/deckhand/tree/main), clone the repository over HTTPS and run `./install.sh --auto-update` from that directory. This is optional. It installs a systemd user timer that checks two minutes after login and every 15 minutes after each check. It runs independently of your editor and any AI agent. Updates execute code from main as your desktop user, including the incoming Python tests. Use this only if you trust that branch.
+
+The updater waits for a clean main checkout, a running Deckhand service and the local web interface. It defers while Keep Awake, timers, questions, command approvals, active commands or recent deck input are in progress. A disconnected deck can update too. An offline check retries on the next interval.
+
+The incoming commit must pass the desktop tests in a temporary directory with a separate home. The updater fast-forwards the checkout and restarts the service only when desktop code changes. If the new process fails its readiness check, the updater reverses its own fast-forward when the checkout is still clean and unchanged. It skips that failed revision until a newer one arrives. It never installs system packages, reruns the installer or deploys the cloud service. Rerun `./install.sh --auto-update` to refresh the installed updater or service definitions.
+
+| Task | Command |
+| --- | --- |
+| See the next check | `systemctl --user list-timers deckhand-update.timer` |
+| Check now | `systemctl --user start deckhand-update.service` |
+| Review results | `journalctl --user -u deckhand-update.service -n 20` |
+| Turn off | `systemctl --user disable --now deckhand-update.timer` |
+| Turn back on | `systemctl --user enable --now deckhand-update.timer` |
+
 ## Using it
 
 Open **Deckhand** from the app launcher or the tray, or run `deckhand open`. The app is served at

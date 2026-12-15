@@ -8,6 +8,8 @@ import base64
 import functools
 import io
 import json
+import subprocess
+import time
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -38,6 +40,13 @@ class Web:
     def __init__(self, app, port):
         self.app, self.port = app, port
         self.uffda = Uffda(app, port)
+        # Capture once at startup, even if a later git pull changes the files on disk.
+        try:
+            self.tree = subprocess.check_output(
+                ["git", "rev-parse", "HEAD:deckhand"], cwd=PAGE.parents[2],
+                text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+        except (OSError, subprocess.SubprocessError):
+            self.tree = None
 
     # -------------------------------------------------------------- API
     def _screen_info(self, name, data):
@@ -83,6 +92,12 @@ class Web:
     def api(self, verb, path, body):
         app = self.app
         parts = [p for p in path.split("/") if p][1:]  # after "api"
+        if verb == "GET" and parts == ["update-status"]:
+            busy = (app.desktop.awake or app._running or app.overlays or app._held or self.uffda.lock.locked()
+                    or (self.uffda.pending and self.uffda.pending[3] > time.monotonic())
+                    or any(t["ends"] for t in app.timers.values())
+                    or time.monotonic() - app._last_input < 30)
+            return {"tree": self.tree, "busy": bool(busy), "connected": bool(app.deck)}
         if verb == "GET" and parts == ["state"]:
             return self.state()
         if verb == "POST" and parts == ["render"]:

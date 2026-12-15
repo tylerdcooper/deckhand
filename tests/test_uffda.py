@@ -35,6 +35,23 @@ class Desktop(unittest.IsolatedAsyncioTestCase):
         self.cloud = self.web.uffda
         self.info = dict(count=0, saved=0, revision="")
 
+    def test_update_status_defers_during_activity(self):
+        status = lambda: self.web.api("GET", "/api/update-status", {})
+        self.app._last_input = 0
+        self.assertFalse(status()["busy"])
+        self.assertEqual(set(status()), {"busy", "tree", "connected"})
+        self.app.desktop.awake = True
+        self.assertTrue(status()["busy"])
+        self.app.desktop.awake = False
+        self.app.timers["tea"] = {"ends": 100}
+        self.assertTrue(status()["busy"])
+        self.app.timers.clear()
+        self.app.overlays.append({"kind": "ask"})
+        self.assertTrue(status()["busy"])
+        self.app.overlays.clear()
+        self.cloud.start_login()
+        self.assertTrue(status()["busy"])
+
     async def test_private_session_and_one_time_sign_in(self):
         self.enterContext(patch("asyncio.to_thread", new=AsyncMock(side_effect=lambda fn, *args: fn(*args))))
         url = (await self.cloud.action("login"))["url"]
