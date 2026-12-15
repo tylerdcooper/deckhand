@@ -189,6 +189,40 @@ class AdafruitIOTests(unittest.TestCase):
                                        "show_when": {"aio": {"feed": "lamp", "value": "ON"}}}), [])
 
 
+class KeepAwake(unittest.TestCase):
+    def test_toggle_holds_and_releases_both_inhibitions(self):
+        from types import SimpleNamespace
+        from deckhand.desktop import Desktop
+        calls = []
+
+        class Obj:
+            def __init__(self, path):
+                self.path = path
+
+            def __getattr__(self, name):
+                def call(*args, **kw):
+                    calls.append((self.path, name, args))
+                    return {"AddInhibition": 11, "Inhibit": 22}.get(name)
+                return call
+
+        d = Desktop()
+        d._dbus = SimpleNamespace(UInt32=int)
+        d._bus = SimpleNamespace(get_object=lambda service, path: Obj(path))
+        d.available = True
+        app = SimpleNamespace(desktop=d)
+        key = ACTIONS["desktop.keep_awake"]
+        self.assertEqual(key.look(app, {})["icon"], "lock")
+        asyncio.run(key.press(app, {}))
+        self.assertTrue(d.awake)
+        self.assertEqual(key.look(app, {})["icon"], "lock-off")
+        self.assertEqual([c[1] for c in calls], ["AddInhibition", "Inhibit"])
+        self.assertEqual(calls[0][2][0], 5)   # no sleep, no screen dimming
+        asyncio.run(key.press(app, {}))
+        self.assertFalse(d.awake)
+        self.assertEqual(calls[2:], [("/org/kde/Solid/PowerManagement/PolicyAgent", "ReleaseInhibition", (11,)),
+                                     ("/ScreenSaver", "UnInhibit", (22,))])
+
+
 if __name__ == "__main__":
     unittest.main()
 

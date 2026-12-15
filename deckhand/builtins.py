@@ -1020,6 +1020,20 @@ class DesktopDnd:
         app.desktop.toggle_dnd()
 
 
+@action("desktop.keep_awake", "Block sleep and screen locking, like the \"Manually block sleep and screen "
+        "locking\" switch in Plasma's power applet. Lit while on; quitting Deckhand lifts it.", use="key, knob push")
+class DesktopKeepAwake:
+    def look(self, app, p):
+        if not app.desktop.available:
+            return {"icon": "lock", "label": "Block sleep", "sub": "not available", "style": "dim"}
+        if app.desktop.awake:
+            return {"icon": "lock-off", "label": "Block sleep", "sub": "on", "style": "solid", "color": p.get("color", "amber")}
+        return {"icon": "lock", "label": "Block sleep", "sub": "off"}
+
+    async def press(self, app, p):
+        app.desktop.toggle_awake()
+
+
 @action("desktop.brightness", "Turn: brightness of your monitors.",
         {"display": "part of one monitor's name; leave out to move all together",
          "step": "percent per click, default 5", "color": "bar color"}, use="knob turn")

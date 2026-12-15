@@ -69,7 +69,7 @@ class Web:
             "uffda": self.uffda.summary(),
             "desktop": {"available": app.desktop.available, "desktops": [n for _, n in app.desktop.desktops],
                         "monitors": [{"name": d.label, "percent": d.percent} for d in app.desktop.displays],
-                        "night_light": app.desktop.night_light, "window": app.desktop.window[0]},
+                        "night_light": app.desktop.night_light, "awake": app.desktop.awake, "window": app.desktop.window[0]},
             "outputs": [dev(d, app.audio.default_output) for d in app.audio.outputs],
             "inputs": [dev(d, app.audio.default_input) for d in app.audio.inputs],
             "apps": [{"name": a.label, "volume": a.volume} for a in app.audio.apps],
