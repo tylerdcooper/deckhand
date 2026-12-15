@@ -7,87 +7,14 @@ and never leave this computer except to go to Home Assistant itself.
 The WebSocket client is written by hand so the program needs nothing installed.
 """
 import asyncio
-import base64
 import json
 import os
 import ssl
-import struct
-import urllib.parse
 from pathlib import Path
 
+from .ws import Closed, Socket
+
 STORE = Path.home() / ".config" / "deckhand" / "ha.json"
-
-
-class Closed(Exception):
-    pass
-
-
-class Socket:
-    """Just enough of a WebSocket client: text frames in and out, ping/pong, close."""
-
-    def __init__(self, reader, writer):
-        self.reader, self.writer = reader, writer
-
-    @classmethod
-    async def connect(cls, url):
-        u = urllib.parse.urlparse(url)
-        secure = u.scheme in ("https", "wss")
-        host, port = u.hostname, u.port or (443 if secure else 80)
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=ssl.create_default_context() if secure else None), 10)
-        key = base64.b64encode(os.urandom(16)).decode()
-        writer.write((f"GET /api/websocket HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
-                      f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
-        await writer.drain()
-        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
-        if b" 101 " not in head.split(b"\r\n")[0]:
-            writer.close()
-            raise Closed("that address did not answer like Home Assistant")
-        return cls(reader, writer)
-
-    def _frame(self, opcode, payload):
-        mask = os.urandom(4)
-        n = len(payload)
-        head = bytes([0x80 | opcode]) + (bytes([0x80 | n]) if n < 126 else
-                                         bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
-                                         bytes([0x80 | 127]) + struct.pack(">Q", n))
-        self.writer.write(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
-
-    async def send(self, obj):
-        self._frame(1, json.dumps(obj).encode())
-        await self.writer.drain()
-
-    async def recv(self):
-        parts = []
-        while True:
-            b0, b1 = await self.reader.readexactly(2)
-            n = b1 & 0x7F
-            if n == 126:
-                n = struct.unpack(">H", await self.reader.readexactly(2))[0]
-            elif n == 127:
-                n = struct.unpack(">Q", await self.reader.readexactly(8))[0]
-            mask = await self.reader.readexactly(4) if b1 & 0x80 else None
-            data = await self.reader.readexactly(n)
-            if mask:
-                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
-            opcode = b0 & 0x0F
-            if opcode == 8:
-                raise Closed("Home Assistant closed the connection")
-            if opcode == 9:
-                self._frame(10, data)
-                await self.writer.drain()
-                continue
-            if opcode == 10:
-                continue
-            parts.append(data)
-            if b0 & 0x80:
-                return json.loads(b"".join(parts))
-
-    def close(self):
-        try:
-            self.writer.close()
-        except Exception:
-            pass
 
 
 class HomeAssistant:

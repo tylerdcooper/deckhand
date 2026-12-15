@@ -1,0 +1,12 @@
+{
+  "name": "deckhand",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "deckhand.uffdahub.com", "custom_domain": true }],
+  "observability": { "enabled": false },
+  "vars": { "PUBLIC_URL": "https://deckhand.uffdahub.com" },
+  "services": [{ "binding": "HUB", "service": "uffda-hub" }],
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }]
+}

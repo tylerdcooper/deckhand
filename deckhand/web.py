@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The local web server: the app's page, its JSON API, and the MCP endpoint for agents.
+"""The local web server: the app's page, its JSON API and the uffda browser callback.
 
 Listens on localhost only and refuses requests that come from other web pages.
 """
@@ -8,13 +8,14 @@ import base64
 import functools
 import io
 import json
-import re
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from . import device, history, render, trust
 from .builtins import catalog, strip_catalog
 from .schema import IMAGE_OK
-from .mcp import NAME_OK, Server as Mcp
+from .mcp import NAME_OK
+from .uffda import Uffda
 
 PAGE = Path(__file__).resolve().parent / "web" / "index.html"
 ICONS = Path(__file__).resolve().parent / "icons"
@@ -36,7 +37,7 @@ def _png(kind, spec_json):
 class Web:
     def __init__(self, app, port):
         self.app, self.port = app, port
-        self.mcp = Mcp(app, port)
+        self.uffda = Uffda(app, port)
 
     # -------------------------------------------------------------- API
     def _screen_info(self, name, data):
@@ -65,7 +66,7 @@ class Web:
             "asks": [{"id": a["id"], "question": a["question"], "options": a["options"], "from": a["source"]}
                      for a in app.asks.values() if a["state"] == "waiting"],
             "approving": next((o["name"] for o in app.overlays if o["kind"] == "approve"), None),
-            "jobs": app.jobs, "claude": bool(__import__("shutil").which("claude")),
+            "uffda": self.uffda.summary(),
             "desktop": {"available": app.desktop.available, "desktops": [n for _, n in app.desktop.desktops],
                         "monitors": [{"name": d.label, "percent": d.percent} for d in app.desktop.displays],
                         "night_light": app.desktop.night_light, "window": app.desktop.window[0]},
@@ -125,17 +126,18 @@ class Web:
         if verb == "POST" and parts == ["wake"]:
             app.wake()
             return {"ok": True}
-        if verb == "POST" and parts == ["ask-agent"]:
-            text, to = str(body.get("text", "")).strip(), str(body.get("to") or "claude")
-            if not text or len(text) > 4000:
-                return {"ok": False}
-            return {"ok": True, "job": app.ask_agent(text, to)["id"]}
+        if verb == "POST" and len(parts) == 2 and parts[0] == "uffda" and parts[1] in (
+                "login", "logout", "backup", "pause", "restore", "delete", "enable", "disable"):
+            return self.uffda.action(parts[1])
         if verb == "POST" and parts == ["show"]:
             app.go_to(body.get("name"))
             app.redraw()
             return {"showing": body.get("name")}
         if verb == "POST" and parts == ["approve"]:
-            return {"approved": app.approve_screen(body.get("name"))}
+            name = body.get("name")
+            data = dict(app.screens).get(name)
+            return {"approved": bool(data and self._screen_info(name, data)["commands"] == body.get("commands")
+                                     and app.approve_screen(name))}
         if verb == "POST" and parts == ["input"]:
             ev = body.get("event")
             sizes = {"key": 3, "push": 3, "turn": 3, "tap": 3, "swipe": 5}
@@ -194,18 +196,19 @@ class Web:
     async def _client(self, reader, writer):
         async def reply(status, body=b"", ctype="application/json"):
             writer.write((f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
-                          "Cache-Control: no-store\r\nConnection: close\r\n\r\n").encode() + body)
+                          "Cache-Control: no-store\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n").encode() + body)
             await writer.drain()
         try:
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
             lines = head.decode("latin-1").split("\r\n")
             verb, path = lines[0].split(" ")[:2]
-            path = path.split("?")[0]
+            path, _, query = path.partition("?")
             headers = {k.strip().lower(): v.strip() for k, v in (l.split(":", 1) for l in lines[1:] if ":" in l)}
             origin = headers.get("origin")
-            if origin and not re.match(r"^https?://(localhost|deckhand\.localhost|127\.0\.0\.1)(:\d+)?$", origin):
+            if origin and origin != "http://" + headers.get("host", ""):
                 return await reply("403 Forbidden")
-            if headers.get("host", "").split(":")[0] not in ("localhost", "deckhand.localhost", "127.0.0.1", "[::1]"):
+            host = headers.get("host", "").removesuffix(f":{self.port}")
+            if host not in ("localhost", "deckhand.localhost", "127.0.0.1", "[::1]"):
                 return await reply("403 Forbidden")
             length = int(headers.get("content-length", "0"))
             if length > 3_000_000:
@@ -214,21 +217,26 @@ class Web:
 
             if verb == "GET" and path in ("/", "/index.html"):
                 return await reply("200 OK", PAGE.read_bytes(), "text/html; charset=utf-8")
-            if verb == "GET" and path in ("/icons/deckhand.svg", "/icons/logo.svg"):
+            if verb == "GET" and path in ("/icons/deckhand.svg", "/icons/logo.svg", "/icons/uffda.svg"):
                 return await reply("200 OK", (ICONS / path.rsplit("/", 1)[1]).read_bytes(), "image/svg+xml")
             if verb == "GET" and path in ("/icons/deckhand-32.png", "/icons/deckhand-256.png"):
                 return await reply("200 OK", (ICONS / path.rsplit("/", 1)[1]).read_bytes(), "image/png")
-            if verb == "GET" and path == "/mcp":
-                return await reply("405 Method Not Allowed")
+            if verb == "GET" and path in ("/icons/uffda-light.svg", "/icons/uffda-dark.svg"):
+                mark = PAGE.parents[2] / "logo" / "variants" / path.rsplit("/", 1)[1]
+                return await reply("200 OK", mark.read_bytes(), "image/svg+xml")
+            if verb == "GET" and path == "/uffda/callback":
+                params = parse_qs(query)
+                ok = await self.uffda.callback(params.get("state", [""])[0], params.get("code", [""])[0])
+                title = "Deckhand is connected" if ok else "Sign-in didn’t finish"
+                message = ("You’re signed in with uffda. Your enabled hub agents can now use this desktop. "
+                           "You can close this tab or open Connections to set up backups." if ok else
+                           "This link may have expired or already been used. Open Connections to check your sign-in and try again.")
+                page = PAGE.with_name("signed-in.html").read_text(encoding="utf-8")
+                page = page.replace("{{title}}", title).replace("{{message}}", message)
+                return await reply("200 OK" if ok else "400 Bad Request", page.encode(), "text/html; charset=utf-8")
             if verb != "GET" and "application/json" not in headers.get("content-type", ""):
                 return await reply("415 Unsupported Media Type")  # keeps plain web forms out
             body = json.loads(raw) if raw else {}
-            if path == "/mcp":
-                if verb != "POST":
-                    return await reply("405 Method Not Allowed")
-                out = ([r for r in [await self.mcp.rpc(m) for m in body] if r] if isinstance(body, list)
-                       else await self.mcp.rpc(body))
-                return await reply("200 OK", json.dumps(out).encode()) if out else await reply("202 Accepted")
             if path.startswith("/api/"):
                 out = self.api(verb, path, body if isinstance(body, dict) else {})
                 if asyncio.iscoroutine(out):
@@ -253,4 +261,8 @@ class Web:
     async def serve(self):
         server = await asyncio.start_server(self._client, ["127.0.0.1", "::1"], self.port)  # this computer only, both loopbacks
         async with server:
-            await server.serve_forever()
+            cloud = asyncio.create_task(self.uffda.run())
+            try:
+                await server.serve_forever()
+            finally:
+                cloud.cancel()

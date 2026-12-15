@@ -22,7 +22,8 @@ def scan():
     found, others = None, []
     for d in sorted(glob.glob(SYSFS + "/hidraw*")):
         try:
-            text = open(d + "/device/uevent").read()
+            with open(d + "/device/uevent") as uevent:
+                text = uevent.read()
         except OSError:
             continue
         if HID_ID in text and not found:

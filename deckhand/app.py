@@ -42,15 +42,6 @@ def log(*args):
     print(time.strftime("%H:%M:%S"), *args, flush=True)
 
 
-
-def split_warnings(text):
-    """claude -p can put notices of its own (like "Warning: this sign-in ends ...") ahead of the
-    agent's reply. Keep them apart, so the reply reads as the reply and the notice gets its own line."""
-    reply, warnings = [], []
-    for line in (text or "").strip().splitlines():
-        (warnings if line.lstrip().lower().startswith("warning:") else reply).append(line)
-    return "\n".join(reply).strip(), [w.strip() for w in warnings]
-
 class App:
     def __init__(self):
         self.audio = Audio()
@@ -67,7 +58,6 @@ class App:
         self.timers = {}
         self.overlays = []         # temporary screens (a question, an approval), first one showing
         self.asks = {}
-        self.jobs = []             # requests typed into the app's "ask an agent" box
         self.asleep = None         # None, or why the deck is dark: "idle" or "lock"
         self._last_input = time.monotonic()
         self._held, self._hints, self._touched = {}, {}, {}
@@ -639,8 +629,9 @@ class App:
             o["seen"].add(o["at"])
         elif act == "approve" and len(o["seen"]) == n:
             self.overlays.pop(0)
-            self.approve_screen(o["name"])
-            log(f'approved "{o["name"]}" on the deck')
+            if trust.commands(dict(self.screens).get(o["name"])) == o["commands"]:
+                self.approve_screen(o["name"])
+                log(f'approved "{o["name"]}" on the deck')
         elif act == "cancel":
             self.overlays.pop(0)
         self.redraw()
@@ -668,47 +659,6 @@ class App:
         self.overlays = [o for o in self.overlays if o is not ask]
         self.redraw()
         return True
-
-    # --------------------------------------------------- asking an agent
-    def ask_agent(self, text, to):
-        """Send a request typed in the app to an agent: a herdr agent by title, or a new Claude."""
-        job = {"id": len(self.jobs) + 1, "text": text, "to": to, "state": "running", "output": ""}
-        self.jobs = (self.jobs + [job])[-5:]
-
-        async def work():
-            try:
-                agent = None if to == "claude" else self.agents.find(to)
-                if agent:
-                    await self.agents.prompt(agent, text + "\n\n(Use the deckhand tools: deck_catalog first, "
-                                                          "then deck_save_screen.)")
-                    job.update(state="sent", output=f"Sent to {agent.title}. Watch it in herdr.")
-                elif to != "claude" or not shutil.which("claude"):
-                    job.update(state="failed", output="That agent is not running." if to != "claude"
-                               else "The claude command was not found.")
-                else:
-                    prompt = ("You are changing what a Stream Deck + shows, using the deckhand MCP tools. Call "
-                              "deck_catalog first, then make the change with deck_save_screen. Reply with one or "
-                              "two plain sentences saying what you did.\n\nRequest: " + text)
-                    proc = await asyncio.create_subprocess_exec(
-                        "claude", "-p", prompt, "--allowedTools", "mcp__deckhand", cwd=str(Path.home()),
-                        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE)
-                    try:
-                        out, err = await asyncio.wait_for(proc.communicate(), 300)
-                        reply, warnings = split_warnings(out.decode(errors="replace"))
-                        errors, more = split_warnings(err.decode(errors="replace"))
-                        warnings += more
-                        if proc.returncode and errors:      # a failure explains itself on stderr
-                            reply = (reply + "\n" + errors).strip()
-                        job.update(state="done" if proc.returncode == 0 else "failed", output=reply[-2000:],
-                                   warning=" ".join(dict.fromkeys(warnings))[:600])
-                    except asyncio.TimeoutError:
-                        proc.kill()
-                        job.update(state="failed", output="No answer after five minutes.")
-            except Exception as e:
-                job.update(state="failed", output=repr(e))
-        asyncio.create_task(work())
-        return job
 
     # ----------------------------------- sleep, automatic screens, timers
     def wake(self):
@@ -936,7 +886,7 @@ class App:
         if port:
             from .web import Web
             tasks.append(asyncio.create_task(Web(self, port).serve()))
-            log(f"app at http://localhost:{port}  (agents: http://localhost:{port}/mcp)")
+            log(f"app at http://localhost:{port}")
         watcher = device.monitor(self._device_changed)
         if watcher:
             loop.add_reader(watcher.fileno(), watcher.drain)

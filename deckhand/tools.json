@@ -1,0 +1,248 @@
+[
+  {
+    "name": "deck_catalog",
+    "title": "Read the deck's vocabulary",
+    "description": "Call this first. Returns the screen file format, every action with its parameters, icon and color names, and the audio devices and screens that exist right now.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_list_screens",
+    "title": "List screens",
+    "description": "Names and titles of saved screens, which one is showing, and which need approval.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_get_screen",
+    "title": "Read a screen",
+    "description": "Return one saved screen's JSON, to edit and save back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_check_screen",
+    "title": "Check a screen",
+    "description": "Validate a screen object without saving it. Returns a list of problems, empty if fine.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "screen"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_save_screen",
+    "title": "Save a screen",
+    "description": "Validate and save a screen (creates or replaces the one with the same name) and, unless show is false, put it on the deck. Refused if it has problems.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "object"
+        },
+        "show": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "screen"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "deck_home_assistant",
+    "title": "List Home Assistant devices",
+    "description": "Entities the deck can control through Home Assistant, with name, area and current state. Filter by area (e.g. \"office\"), domain (light, switch, scene, media_player, climate...) or a search word. Use the entity ids in ha.* actions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "area": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_adafruit_io",
+    "title": "List Adafruit IO feeds",
+    "description": "The owner's Adafruit IO feeds, with name, group and latest value. Optionally filter by a search word. Use the feed keys in aio.* actions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_ask",
+    "title": "Ask the owner a question on the deck",
+    "description": "Put a short question on the deck's strip with up to 7 answers on its keys, and wait for the owner to press one. Use it when you need a decision and they may not be looking at you. Returns the answer, or answered: false with an ask id if they have not pressed yet; then call deckhand_deck_ask_result. The question stays up for 15 minutes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "one short sentence"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 7,
+          "description": "answers, one or two words each"
+        },
+        "from": {
+          "type": "string",
+          "description": "who is asking, shown above the question"
+        },
+        "wait": {
+          "type": "number",
+          "description": "Seconds to wait for a press, at most 15."
+        }
+      },
+      "required": [
+        "question",
+        "options"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "deck_ask_result",
+    "title": "Check on a question",
+    "description": "Wait again for the answer to a question asked with deck_ask.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string"
+        },
+        "wait": {
+          "type": "number",
+          "description": "Seconds to wait for a press, at most 15."
+        }
+      },
+      "required": [
+        "ask"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_screen_history",
+    "title": "List a screen's earlier versions",
+    "description": "Earlier versions of a screen, newest first, each with who replaced it and when.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deck_restore_screen",
+    "title": "Bring back an earlier version",
+    "description": "Replace a screen with one of its earlier versions (ids from deck_screen_history). The version being replaced is kept too.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "deck_show_screen",
+    "title": "Show a screen",
+    "description": "Switch the deck to a saved screen.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  }
+]

@@ -88,7 +88,7 @@ SCREENS = {
 def fake_system(app):
     """Sample data in place of this computer's sound, media, desktop, agents and connections."""
     def dev(name, label, volume, muted=False):
-        d = object.__new__(Device)
+        d = Device({"name": name, "properties": {"device.api": "alsa"}})
         d.name, d.description, d.label, d.volume, d.muted = name, label, label, volume, muted
         return d
     a = app.audio

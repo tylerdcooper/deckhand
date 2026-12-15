@@ -187,7 +187,7 @@ async function poll() {
     const aioKey = st.aio.connected + ":" + st.aio.feeds;
     if (aioKey !== S.aioKey) { S.aioKey = aioKey; api("GET", "aio/feeds").then((l) => { S.feeds = l; }).catch(() => {}); }
     const dirty = S.work && !same(S.work, S.saved);
-    banner(); jobsLine();
+    banner();
     // Follow the deck when you change its screen, but not when it moved there by itself.
     if (first || (st.current !== was && !st.auto_shown) || !screenInfo(S.name)) { if (!dirty || !screenInfo(S.name)) adopt(screenInfo(S.name) && st.auto_shown ? S.name : st.current); draw(); }
     else if (!dirty && screenInfo(S.name) && !same(screenInfo(S.name).data, S.saved)) { adopt(S.name); draw(); }
@@ -299,30 +299,6 @@ function banner() {               // things on the deck that are waiting for you
     st.approving ? h("div", { class: "banner", role: "status" }, h("div", { style: "flex:1 1 300px" }, "The deck is showing the commands of \"" + st.approving + "\" for approval."),
       h("button", { onclick: () => { S.tab = "Screens"; S.pick = st.approving; draw(); } }, "Review here instead")) : null].filter(Boolean));
 }
-function jobsLine() {
-  const el = document.getElementById("jobs"), st = S.server; if (!el || !st) return;
-  const j = st.jobs[st.jobs.length - 1];
-  const key = JSON.stringify(j || null); if (key === S.jobKey) return; S.jobKey = key;
-  el.replaceChildren(...(j ? [h("div", { class: "hint" }, (j.state === "running" ? "Working on: " : j.state === "failed" ? "Did not work: " : "Asked: ") + j.text),
-    j.warning ? h("div", { class: "problems" }, "From Claude Code: " + j.warning.replace(/^warning:\s*/i, "")) : null,
-    j.output ? h("div", { class: "code out" }, j.output) : null].filter(Boolean) : []));
-}
-function askCard() {
-  const st = S.server;
-  const box = h("textarea", { placeholder: "e.g. Make me a screen for video calls: mic mute, camera light, speaker volume", "aria-label": "What to ask the agent",
-    value: S.askText || "", oninput: (e) => { S.askText = e.target.value; } });
-  const who = h("select", { "aria-label": "Which agent", style: "flex:1 1 180px", onchange: (e) => { S.askTo = e.target.value; } },
-    st.claude ? h("option", { value: "claude", selected: (S.askTo || "claude") === "claude" }, "A new Claude, in the background") : null,
-    st.agents.map((a) => h("option", { value: a.title, selected: S.askTo === a.title }, a.title + " (in herdr)")));
-  const send = () => { const text = box.value.trim(); if (!text || !who.value) return;
-    api("POST", "ask-agent", { text, to: who.value }).then(() => { S.askText = ""; box.value = ""; S.jobKey = null; poll(); }); };
-  return h("div", { class: "card", style: "max-width:600px; width:100%; margin:0 auto" },
-    h("div", { style: "font-weight:600" }, "Ask an agent to change the deck"),
-    !st.claude && !st.agents.length ? h("p", { class: "hint" }, "No agent is available: the claude command was not found and nothing is running in herdr.")
-      : [box, h("div", { class: "row" }, who, h("button", { class: "primary", onclick: send }, "Send"))],
-    h("div", { id: "jobs", class: "col", style: "gap:6px", "aria-live": "polite" }));
-}
-
 function deckTab() {
   const st = S.server;
   const nav = h("nav", { class: "nav", "aria-label": "Screens" },
@@ -370,9 +346,7 @@ function deckTab() {
     info && info.needs_approval ? h("div", { class: "notice" }, h("div", {}, "This screen has commands waiting for your approval, so those keys are locked."),
       h("button", { class: "small", onclick: () => { S.tab = "Screens"; S.pick = S.name; draw(); } }, "Review")) : null,
     h("div", { style: "overflow-x:auto; padding:8px 0" }, h("div", { class: "deck", style: "margin:0 auto" }, keys, strip, knobs)),
-    h("div", { id: "note", "aria-live": "polite", style: "max-width:600px; width:100%; margin:0 auto" }),
-    askCard());
-  S.jobKey = null; setTimeout(jobsLine, 0);
+    h("div", { id: "note", "aria-live": "polite", style: "max-width:600px; width:100%; margin:0 auto" }));
   return h("div", { class: "layout" }, nav, main, edit ? inspector() : null);
 }
 
@@ -641,7 +615,7 @@ function screensTab() {
       pick.needs_approval ? h("p", { class: "hint" }, "Those keys stay locked until you approve. If a command changes later, the screen comes back here.") : null,
     ] : h("p", { class: "muted" }, "This screen runs no commands, so it needs no approval."),
     h("div", { class: "row" },
-      pick.needs_approval ? h("button", { class: "go", onclick: () => api("POST", "approve", { name: pick.name }).then(poll).then(draw) }, "Approve") : null,
+      pick.needs_approval ? h("button", { class: "go", onclick: () => api("POST", "approve", { name: pick.name, commands: pick.commands }).then(poll).then(draw) }, "Approve") : null,
       h("button", { onclick: () => { S.tab = "Deck"; showScreen(pick.name); } }, "Open in editor"),
       S.confirmDelete === pick.name
         ? h("button", { style: "border-color:var(--red); color:var(--red)", onclick: () => api("DELETE", "screens/" + encodeURIComponent(pick.name)).then(() => { S.pick = null; S.jsonFor = null; return poll(); }).then(draw) }, "Really delete")
@@ -726,15 +700,70 @@ function aioCard(aio) {
       aio.configured ? h("button", { type: "button", onclick: forget }, "Forget") : null));
 }
 
+function uffdaCard(u) {
+  const run = async (action, warning) => {
+    if (S.cloudBusy || (warning && !confirm(warning))) return;
+    const win = ["login", "logout"].includes(action) ? window.open("about:blank", "_blank") : null;
+    if (win) win.opener = null;
+    S.cloudBusy = true; S.cloudError = ""; draw();
+    try {
+      const r = await api("POST", "uffda/" + action, {});
+      if (r.url) {
+        if (win) win.location.replace(r.url);
+        else location.assign(r.url);
+      } else if (win) win.close();
+      if (action === "restore" && r.ok) { S.jsonFor = null; S.histKey = null; }
+      await poll();
+    } catch {
+      if (win) win.close();
+      S.cloudError = "Could not reach Deckhand. Try again.";
+    } finally { S.cloudBusy = false; draw(); }
+  };
+  const button = (text, action, warning) => h("button", { class: "small", disabled: S.cloudBusy, onclick: () => run(action, warning) }, text);
+  const hint = text => h("div", { class: "hint" }, text);
+  const notice = S.cloudError || u.notice;
+  const message = notice ? h("div", { class: "problems", role: "alert" }, notice) : null;
+  const account = h("div", { class: "row", style: "justify-content:space-between" },
+    h("strong", { style: "font-size:16px" }, "uffda hub"),
+    u.email ? [h("span", { class: "muted" }, u.email), button("Sign out", "logout")] : null);
+  if (!u.email) return h("div", { class: "card" }, account,
+    h("div", { class: "row", style: "justify-content:space-between;gap:20px" },
+      h("div", { style: "flex:1 1 360px" },
+        h("strong", {}, "Use Deckhand with your uffda hub agents and optional online backups."),
+        hint("Signing in lets enabled hub agents read and edit screens, see device and feed data, and ask questions. You can pause access here. Only one Deckhand desktop can be signed in at a time.")),
+      h("button", { class: "plain", style: "padding:0;margin:10px;border-radius:24px;display:flex;align-items:center",
+        disabled: S.cloudBusy, onclick: () => run("login") },
+        h("img", { src: "/icons/uffda.svg", height: 40, alt: "Sign in with uffda" }))), message);
+  return h("div", { class: "card" }, account,
+    h("div", { class: "grid" },
+      h("div", { class: "col", style: "gap:8px" },
+        h("strong", {}, u.automatic ? "Automatic backup on" : "Automatic backup off"),
+        hint(u.saved ? u.count + (u.count === 1 ? " screen" : " screens") + " saved · " + new Date(u.saved).toLocaleString() : "No backup yet."),
+        hint("Includes screens, commands, URLs, pictures and deck settings. Remove secrets from screens first. Credentials for connected services and command approvals stay here."),
+        h("div", { class: "row" },
+          u.automatic ? button("Pause", "pause") : button("Back up automatically", "backup",
+            u.saved ? "Replace the online backup with this computer’s setup and keep backing up changes?" : null),
+          u.saved ? button("Restore", "restore", "Replace matching screens, pictures and deck settings? Other screens stay here. A local recovery copy will be saved.") : null,
+          u.saved ? button("Delete backup", "delete", "Delete the online backup and turn off automatic backup? Local files will stay here.") : null)),
+      h("div", { class: "col", style: "gap:8px" },
+        h("strong", {}, h("span", { class: "dot" + (u.connected ? " ok" : u.live ? " warn" : "") }),
+          u.connected ? "uffda MCP connected" : u.live ? "Reconnecting to uffda MCP…" : "uffda MCP off"),
+        hint("Agents connected through your hub account can read and edit screens, list devices and feeds, and ask questions while Deckhand runs. Only you can approve commands or press keys."),
+        h("div", { class: "row" }, u.live ? button("Pause on this computer", "disable") : button("Resume on this computer", "enable"),
+          h("a", { href: "https://uffdahub.com/account#agents", target: "_blank", rel: "noreferrer", style: "color:var(--blue)" }, "Manage agents")),
+        h("div", { class: "mono hint" }, "https://uffdahub.com/mcp"))),
+    S.cloudBusy ? hint("Working…") : message);
+}
+
 function connectionsTab() {
   const st = S.server;
   const card = (ok, name, status, ...body) => h("div", { class: "card" },
     h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot" + (ok ? " ok" : "") }), name),
     h("div", { style: "font-weight:600" }, status), ...body);
-  const cmd = "claude mcp add --transport http deckhand http://localhost:" + st.port + "/mcp";
   const cur = (l) => (l.find((d) => d.current) || {}).name || "none";
   return h("div", { class: "page" },
-    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "muted" }, "What the deck can control, and how agents reach it. Keys and tokens you enter here are stored only on this computer.")),
+    h("h1", {}, "Connections"),
+    uffdaCard(st.uffda),
     h("div", { class: "cap" }, "The deck can control"),
     h("div", { class: "grid" },
       card(st.deck.connected, "Stream Deck +", st.deck.connected ? "Connected" : st.deck.problem === "permission" ? "Plugged in, but not allowed to open it" : "Not plugged in",
@@ -769,19 +798,7 @@ function connectionsTab() {
         h("div", { class: "hint" }, "Play, pause, next and previous go to whichever player is active.")),
       card(st.herdr && st.agents.length > 0, st.agent_source === "rex" ? "Rex" : "herdr", !st.herdr ? "Not installed" : st.agents.length + (st.agents.length === 1 ? " agent running" : " agents running"),
         st.agents.map((a) => h("div", { class: "hint" }, a.title + " · " + a.status))),
-      haCard(st.ha), aioCard(st.aio)),
-    h("div", { class: "cap" }, "Agents can reach the deck"),
-    h("div", { class: "grid" },
-      h("div", { class: "card", style: "grid-column:span 2" },
-        h("div", { style: "font-size:16px; font-weight:600" }, h("span", { class: "dot ok" }), "Agents on this computer"),
-        h("div", { style: "font-weight:600" }, "Ready"),
-        h("div", { class: "hint" }, "Claude Code and anything else running here can read the catalog and write screens. Run this once:"),
-        h("div", { class: "row", style: "align-items:stretch; flex-wrap:nowrap" },
-          h("div", { class: "code mono", style: "flex:1 1 auto; display:flex; align-items:center" }, cmd),
-          h("button", { class: "small", style: "flex:none; min-height:auto", onclick: (e) => navigator.clipboard.writeText(cmd).then(() => { e.target.textContent = "Copied"; }) }, "Copy")),
-        h("div", { class: "hint" }, "Agents can ask you a question on the deck's keys. They cannot approve commands or press keys."))),
-    h("div", { class: "cap" }, "Not built yet"),
-    h("p", { class: "muted" }, "Reaching the deck from agents running on other computers."));
+      haCard(st.ha), aioCard(st.aio)));
 }
 
 document.addEventListener("keydown", (e) => {

@@ -19,11 +19,15 @@ deck's own look: white on black for keys that are off, amber for the one that is
 | [`deckhand-tray.svg`](deckhand-tray.svg) | One-color mark for the system tray and other 16–22 px places. |
 | [`deckhand-tray-off.svg`](deckhand-tray-off.svg) | The same, dimmed: the tray icon when no deck is plugged in. |
 | [`png/`](png) | The mark at 16–1024 px, both lockups 1200 px wide, and `social-preview.png` (1280×640) for the repo's social preview. |
-| [`variants/`](variants) | Other ways to use the D: on an amber tile, and as the first letter of the name. Not in use. |
+| [`variants/`](variants) | The uffda hub light and dark tiles, plus the alternate amber and initial-letter concepts. |
 | [`alternate-hand/`](alternate-hand) | The other finished concept, a hand made of keys, kept for reference. `build.py` regenerates it. |
 
 The app's own copies are in [`../deckhand/icons`](../deckhand/icons): `deckhand.svg` (the mark),
 `logo.svg` (the dark lockup, used in the app's header) and the two tray icons.
+
+## uffda hub
+
+The hub supplies the rounded corners. Use the full-bleed [navy tile](variants/uffda-light.svg) on light cards and the [cream tile](variants/uffda-dark.svg) on dark cards. Both keep the original Dial D and one amber key. These two variants are specific to uffda. The desktop uses the original mark.
 
 ## Colors
 

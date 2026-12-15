@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The MCP tools agents use to write screens (served by web.py at /mcp).
+"""The MCP tools agents use to write screens (through uffda hub).
 
 Agents can read, check, save and show screens; they cannot
 approve commands or press keys.
 """
 import asyncio
 import json
-import re
+from pathlib import Path
 
 from . import history, render, trust
 from .builtins import catalog, strip_catalog
-
-NAME_OK = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+from .schema import IMAGE_OK as NAME_OK
 
 FORMAT = """A screen is one JSON object:
 {
@@ -43,75 +42,9 @@ section still appears for two seconds whenever that knob is turned.
 A knob with "turn": "pick" and an "id" holds a choice; write {id} in a "cmd" or "url" on the same
 screen to use it. Screens that use "run", "items_cmd", "agent.prompt" or "ha.call" do nothing until the
 owner approves them, in the app or on the deck itself; say so when you save one.
-Every saved version is kept, so the owner can undo any change you make."""
+Recent versions stay on this computer so the owner can undo edits."""
 
-TOOLS = [
-    {"name": "deck_catalog", "title": "Read the deck's vocabulary",
-     "description": "Call this first. Returns the screen file format, every action with its parameters, "
-                    "icon and color names, and the audio devices and screens that exist right now.",
-     "inputSchema": {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": True}},
-    {"name": "deck_list_screens", "title": "List screens",
-     "description": "Names and titles of saved screens, which one is showing, and which need approval.",
-     "inputSchema": {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": True}},
-    {"name": "deck_get_screen", "title": "Read a screen",
-     "description": "Return one saved screen's JSON, to edit and save back.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_check_screen", "title": "Check a screen",
-     "description": "Validate a screen object without saving it. Returns a list of problems, empty if fine.",
-     "inputSchema": {"type": "object", "properties": {"screen": {"type": "object"}}, "required": ["screen"]},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_save_screen", "title": "Save a screen",
-     "description": "Validate and save a screen (creates or replaces the one with the same name) and, "
-                    "unless show is false, put it on the deck. Refused if it has problems.",
-     "inputSchema": {"type": "object", "properties": {"screen": {"type": "object"}, "show": {"type": "boolean"}},
-                     "required": ["screen"]},
-     "annotations": {"readOnlyHint": False, "idempotentHint": True}},
-    {"name": "deck_home_assistant", "title": "List Home Assistant devices",
-     "description": "Entities the deck can control through Home Assistant, with name, area and current state. "
-                    "Filter by area (e.g. \"office\"), domain (light, switch, scene, media_player, climate...) "
-                    "or a search word. Use the entity ids in ha.* actions.",
-     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "domain": {"type": "string"},
-                                                      "search": {"type": "string"}}},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_adafruit_io", "title": "List Adafruit IO feeds",
-     "description": "The owner's Adafruit IO feeds, with name, group and latest value. Optionally filter by a "
-                    "search word. Use the feed keys in aio.* actions.",
-     "inputSchema": {"type": "object", "properties": {"search": {"type": "string"}}},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_ask", "title": "Ask the owner a question on the deck",
-     "description": "Put a short question on the deck's strip with up to 7 answers on its keys, and wait for "
-                    "the owner to press one. Use it when you need a decision and they may not be looking at "
-                    "you. Returns the answer, or answered: false with an ask id if they have not pressed yet; "
-                    "then call deck_ask_result. The question stays up for 15 minutes.",
-     "inputSchema": {"type": "object", "properties": {
-         "question": {"type": "string", "description": "one short sentence"},
-         "options": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 7,
-                     "description": "answers, one or two words each"},
-         "from": {"type": "string", "description": "who is asking, shown above the question"},
-         "wait": {"type": "number", "description": "seconds to wait for a press, default 20, at most 300"}},
-         "required": ["question", "options"]},
-     "annotations": {"readOnlyHint": False}},
-    {"name": "deck_ask_result", "title": "Check on a question",
-     "description": "Wait again for the answer to a question asked with deck_ask.",
-     "inputSchema": {"type": "object", "properties": {"ask": {"type": "string"}, "wait": {"type": "number"}},
-                     "required": ["ask"]},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_screen_history", "title": "List a screen's earlier versions",
-     "description": "Earlier versions of a screen, newest first, each with who replaced it and when.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "deck_restore_screen", "title": "Bring back an earlier version",
-     "description": "Replace a screen with one of its earlier versions (ids from deck_screen_history). "
-                    "The version being replaced is kept too.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "string"}},
-                     "required": ["name", "version"]},
-     "annotations": {"readOnlyHint": False}},
-    {"name": "deck_show_screen", "title": "Show a screen",
-     "description": "Switch the deck to a saved screen.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
-     "annotations": {"readOnlyHint": False, "idempotentHint": True}},
-]
+TOOLS = json.loads(Path(__file__).with_name("tools.json").read_text())
 
 
 class Server:
@@ -129,15 +62,15 @@ class Server:
 
     async def _wait(self, ask, seconds):
         try:
-            seconds = max(0.0, min(300.0, float(seconds if seconds is not None else 20)))
+            seconds = max(0.0, min(15.0, float(seconds if seconds is not None else 15)))
         except (TypeError, ValueError):
-            seconds = 20
+            seconds = 15
         try:
             await asyncio.wait_for(ask["event"].wait(), seconds)
         except asyncio.TimeoutError:
             pass
         if ask["state"] == "waiting":
-            return {"answered": False, "ask": ask["id"], "next": "still on the deck; call deck_ask_result"}
+            return {"answered": False, "ask": ask["id"], "next": "still on the deck; call deckhand_deck_ask_result"}
         return {"answered": ask["state"] == "answered", "answer": ask["answer"], "state": ask["state"]}
 
     async def call(self, tool, args):
@@ -161,9 +94,12 @@ class Server:
                 raise ValueError("no such question; it may have expired")
             return await self._wait(ask, args.get("wait"))
         if tool == "deck_screen_history":
-            return history.versions(str(args.get("name")))
+            name = str(args.get("name"))
+            if not NAME_OK.fullmatch(name):
+                raise ValueError("invalid screen name")
+            return history.versions(name)
         if tool == "deck_restore_screen":
-            if not (NAME_OK.match(str(args.get("name"))) and app.restore_screen(args["name"], str(args.get("version")))):
+            if not (NAME_OK.fullmatch(str(args.get("name"))) and app.restore_screen(args["name"], str(args.get("version")))):
                 raise ValueError("no such version")
             return {"restored": args["name"]}
         if tool == "deck_catalog":
@@ -176,10 +112,10 @@ class Server:
                     "microphones": [{"name": d.label, "current": d.name == app.audio.default_input}
                                     for d in app.audio.inputs],
                     "agents": app.agents.summary(),
-                    "home_assistant": {**{k: v for k, v in app.ha.summary().items() if k != "url"},
-                                       "next": "call deck_home_assistant to list entities by area, domain or search"},
-                    "adafruit_io": {**{k: v for k, v in app.aio.summary().items() if k != "username"},
-                                    "next": "call deck_adafruit_io to list feeds"},
+                    "home_assistant": {**{k: v for k, v in app.ha.summary().items() if k not in ("url", "error")},
+                                       "next": "call deckhand_deck_home_assistant to list entities by area, domain or search"},
+                    "adafruit_io": {**{k: v for k, v in app.aio.summary().items() if k not in ("username", "error")},
+                                    "next": "call deckhand_deck_adafruit_io to list feeds"},
                     "screens": [n for n, _ in app.screens]}
         if tool == "deck_list_screens":
             current = app.shown_name()
@@ -197,7 +133,7 @@ class Server:
             data = args.get("screen")
             problems = app.check(data)
             name = data.get("screen") if isinstance(data, dict) else None
-            if not (isinstance(name, str) and NAME_OK.match(name)):
+            if not (isinstance(name, str) and NAME_OK.fullmatch(name)):
                 problems.insert(0, '"screen" must be a name of lowercase letters, digits, - or _')
             if problems:
                 raise ValueError("not saved: " + "; ".join(problems))
@@ -218,30 +154,3 @@ class Server:
             app.redraw()
             return {"showing": args["name"]}
         raise ValueError(f"unknown tool {tool}")
-
-    # --------------------------------------------------------- JSON-RPC
-    async def rpc(self, msg):
-        method, mid = msg.get("method"), msg.get("id")
-        if mid is None:
-            return None  # a notification
-        if method == "initialize":
-            version = (msg.get("params") or {}).get("protocolVersion") or "2025-06-18"
-            result = {"protocolVersion": version, "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "deckhand", "title": "Deckhand (Stream Deck +)", "version": "0.2.0"},
-                      "instructions": "Controls what a Stream Deck + shows. Call deck_catalog first, write a "
-                                      "screen as JSON, then deck_save_screen. Screens run on their own after that. "
-                                      "deck_ask puts a question to the owner on the deck's keys."}
-        elif method == "ping":
-            result = {}
-        elif method == "tools/list":
-            result = {"tools": TOOLS}
-        elif method == "tools/call":
-            params = msg.get("params") or {}
-            try:
-                out = await self.call(params.get("name"), params.get("arguments") or {})
-                result = {"content": [{"type": "text", "text": json.dumps(out, indent=1)}], "isError": False}
-            except Exception as e:
-                result = {"content": [{"type": "text", "text": str(e)}], "isError": True}
-        else:
-            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
-        return {"jsonrpc": "2.0", "id": mid, "result": result}

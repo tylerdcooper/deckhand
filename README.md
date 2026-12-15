@@ -12,7 +12,7 @@
 Deckhand runs the Stream Deck + (8 LCD keys, a touch strip and 4 knobs) on a KDE Plasma desktop
 without Elgato's software. It controls sound, music, the desktop, Home Assistant, Adafruit IO and coding agents.
 Each screen of keys is one small JSON file, so you can edit screens in the app, write them by hand,
-or let an agent such as Claude write them for you over MCP.
+or let a connected agent such as Codex or Claude write them through [uffda hub](#uffda-hub).
 
 - **A desktop app.** It starts when you log in, sits in the system tray, and opens as its own window
   from the app launcher. Plug the deck in or out at any time: it is picked up within a second.
@@ -52,7 +52,7 @@ The raw file and every earlier version are on the same page.
 ![The Screens tab, with a Deploy screen waiting for approval and its three commands listed](docs/screenshots/screens.png)
 
 **Everything it can reach, on one page.** The deck's own settings, the desktop, sound, media,
-coding agents, Home Assistant and Adafruit IO, and the one command that connects Claude Code.
+coding agents, Home Assistant, Adafruit IO and your uffda hub connection.
 
 ![The Connections tab](docs/screenshots/connections.png)
 
@@ -83,12 +83,11 @@ Open **Deckhand** from the app launcher or the tray, or run `deckhand open`. The
 http://localhost:7337 and only accepts connections from this computer.
 
 - **Deck:** edit the current screen on a drawing of the deck, or switch to *Use* to press its keys
-  from the page. With nothing selected, the side panel holds settings for the whole screen. The
-  *Ask an agent* box sends a request in plain words to Claude Code, which edits the screens for you.
+  from the page. With nothing selected, the side panel holds settings for the whole screen.
 - **Screens:** order, rename, duplicate or delete screens; approve their commands; read the raw
   JSON; go back to an earlier version; bring back a deleted screen.
 - **Connections:** deck brightness, sleep, the screen to show when the deck is plugged in, and the
-  status of sound, media, the desktop, agents, Home Assistant and Adafruit IO.
+  status of sound, media, the desktop, agents, Home Assistant and Adafruit IO. Sign in here for uffda hub.
 
 On the deck, swipe sideways along the touch strip to change screens.
 
@@ -152,15 +151,23 @@ icon picker shows them all, grouped and searchable.
 
 Every change, by you or by an agent, keeps the previous version in `~/.config/deckhand/history/`.
 
-## Agents
+## uffda hub
 
-Agents connect over MCP at `http://localhost:7337/mcp`. For Claude Code:
+Deckhand works offline. To use the online features, you need an uffda account with access to [Deckhand](https://uffdahub.com/apps/deckhand).
 
-    claude mcp add --transport http deckhand http://localhost:7337/mcp
+1. Start Deckhand and choose **Sign in with uffda** in [Connections](http://localhost:7337/#connections). Signing in connects this desktop to your enabled hub agents and signs out any previous Deckhand desktop.
+2. If your agent is already connected to uffda, refresh its tools. Otherwise give the agent the MCP URL `https://uffdahub.com/mcp` and approve access at the hub once. Remove any old localhost Deckhand connector. This one connection covers every available hub app with published tools.
+3. Try asking the agent to list your Deckhand screens. Keep the desktop running. **Pause on this computer** stops live requests. [Connected agents](https://uffdahub.com/account#agents) lets you revoke one connection or turn off Deckhand for every agent.
 
-They can read the action catalog, list, read, check, save and show screens, look through a screen's
-history and restore it, list Home Assistant devices and Adafruit IO feeds, and ask you a question on the deck: the
-choices appear on the keys, and your press is the answer. They can't press keys or approve commands.
+### Online backup
+
+Choose **Back up automatically** in Connections to keep one online copy of your screens, order, pictures and deck settings (8 MiB total). Commands and links in screens are included, so take out any private values first. Service credentials, command approvals and local history stay on this computer.
+
+Use **Restore** before turning backups on when moving to another machine. Restore replaces matching files and settings, keeps extra local screens, and saves a recovery copy in `~/.config/deckhand/before-restore-*.json`. Backups pause after a restore. **Delete backup** removes the online copy and leaves local files in place. Signing out leaves the online copy available for next time.
+
+### Agent tools and approvals
+
+Agents can read the catalog, list, read, check, save and show screens, review and restore local history, list devices and feeds, and ask a question on the deck. Agents cannot press keys or approve commands.
 
 Screens that use `run`, `items_cmd`, `agent.prompt` or `ha.call` do nothing until you approve them.
 They need approving again whenever one of those commands changes. Approve a screen under
@@ -231,7 +238,10 @@ No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidra
 | `idle.py` | Whether anyone is at the computer (Wayland's ext-idle-notify) |
 | `tray.py`, `launch.py` | The tray icon and the app window |
 | `trust.py`, `history.py` | Approving commands, and earlier versions of screens |
-| `mcp.py`, `web.py`, `web/index.html` | Agent tools, the local web server, and the app page |
+| `mcp.py`, `tools.json`, `web.py`, `web/index.html` | Hub tools, local web server and editor |
+| `uffda.py`, `backup.py`, `ws.py` | Desktop sign-in, backups and live connection |
+
+See the [cloud service guide](cloud/README.md) for deployment and integration tests, and the [Windows feasibility assessment](docs/windows.md) for the proposed port.
 
 The logo and its guide are in [`logo/`](logo).
 

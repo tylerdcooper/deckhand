@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{title}} · Deckhand</title>
+<style>
+  :root { --bg:#f6f1e7; --ink:#1b2a41; --accent:#387da3; --sub:#49596c }
+  @media (prefers-color-scheme:dark) {
+    :root { --bg:#161e2a; --ink:#f6f1e7; --accent:#71badc; --sub:#bac8d6 }
+  }
+  body { margin:0; background:var(--bg); color:var(--ink); font:1.125rem/1.55 system-ui,sans-serif }
+  main { max-width:40rem; margin:clamp(3rem,15vh,10rem) auto; padding:0 1.5rem }
+  img { border-radius:20px; display:block }
+  h1 { font-size:clamp(2.1rem,6vw,3.25rem); line-height:1.09; letter-spacing:-.05em; margin:.6em 0 .4em }
+  span { color:var(--accent) }
+  p { margin:0; max-width:36rem; color:var(--sub) }
+  nav { display:flex; align-items:center; gap:1rem 1.5rem; flex-wrap:wrap; margin-top:2rem }
+  a { font-weight:650; font-size:1rem; color:inherit; text-underline-offset:4px }
+  a:first-child { padding:.8rem 1.25rem; color:var(--bg); background:var(--ink); border-radius:14px; text-decoration:none }
+</style>
+<main>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/icons/uffda-dark.svg">
+    <img src="/icons/uffda-light.svg" width="88" height="88" alt="Deckhand">
+  </picture>
+  <h1>{{title}}<span>.</span></h1>
+  <p>{{message}}</p>
+  <nav><a href="/#connections">Open Connections</a><a href="https://uffdahub.com/account#agents">Manage agents</a></nav>
+</main>
+</html>

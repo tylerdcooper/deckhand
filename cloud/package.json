@@ -1,0 +1,14 @@
+{
+  "name": "deckhand-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261117.0-beta",
+    "wrangler": "4.164.0"
+  }
+}
