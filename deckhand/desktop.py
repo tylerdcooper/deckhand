@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The KDE Plasma desktop: virtual desktops, monitor brightness, Night Light, Do Not Disturb,
-lock, screenshots, and which window is in front.
+keeping the computer awake, lock, screenshots, and which window is in front.
 
 Everything goes over the session D-Bus. The focused window is the one thing Plasma will not
 answer on request, so a tiny KWin script reports each focus change to a D-Bus name we own.
@@ -14,6 +14,11 @@ PROPS = "org.freedesktop.DBus.Properties"
 VIEWS = {"overview": "Overview", "grid": "Grid View", "windows": "Expose", "desktop": "Show Desktop"}
 SHOTS = {"region": "-r", "window": "-a", "monitor": "-m", "all": "-f"}
 BUS_NAME = "io.github.deckhand.Desktop"
+# Plasma's power daemon: what its "Manually block sleep and screen locking" switch asks for.
+POLICY = ("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent",
+          "org.kde.Solid.PowerManagement.PolicyAgent")
+INTERRUPT_SESSION, CHANGE_SCREEN_SETTINGS = 1, 4      # PolicyAgent inhibition types: sleep, screen dimming
+AWAKE_REASON = "Blocking sleep and screen locking from the Stream Deck"
 SCRIPT = """
 function report(w) {
     callDBus("%s", "/", "%s", "Window", w ? String(w.resourceClass) : "", w ? String(w.caption) : "");
@@ -40,9 +45,11 @@ class Desktop:
         self.night_light = False
         self.night_available = False
         self.dnd = False
+        self.awake = False                          # we are blocking sleep and screen locking
         self.locked = False
         self.window = ("", "")                      # (app class, title) of the focused window
         self._dnd_cookie = None
+        self._awake_cookies = None                  # (power daemon cookie, screen locker cookie)
         try:
             import dbus
             self._dbus, self._bus = dbus, dbus.SessionBus()
@@ -160,6 +167,37 @@ class Desktop:
             cookie, self._dnd_cookie = self._dnd_cookie, None
             self._call(lambda: notes().UnInhibit(cookie, dbus_interface="org.freedesktop.Notifications", timeout=1))
         self.dnd = self._dnd_cookie is not None
+
+    def toggle_awake(self):
+        """Blocks sleep and screen locking the way the switch in Plasma's power applet does: one
+        inhibition with the power daemon (no sleep, no screen dimming or turning off) and one with
+        the screen locker. Plasma lists it under that switch as Deckhand's. It lasts while this
+        program holds it; quitting Deckhand lifts it."""
+        if self._awake_cookies is None:
+            def start():
+                power = self._bus.get_object(*POLICY[:2]).AddInhibition(
+                    self._dbus.UInt32(INTERRUPT_SESSION | CHANGE_SCREEN_SETTINGS), "deckhand", AWAKE_REASON,
+                    dbus_interface=POLICY[2], timeout=2)
+                try:
+                    lock = self._screensaver().Inhibit("deckhand", AWAKE_REASON,
+                                                       dbus_interface="org.freedesktop.ScreenSaver", timeout=2)
+                except Exception:
+                    self._release_power(power)
+                    raise
+                self._awake_cookies = (power, lock)
+            self._call(start)
+        else:
+            (power, lock), self._awake_cookies = self._awake_cookies, None
+            self._call(lambda: self._release_power(power))
+            self._call(lambda: self._screensaver().UnInhibit(lock, dbus_interface="org.freedesktop.ScreenSaver",
+                                                             timeout=2))
+        self.awake = self._awake_cookies is not None
+
+    def _release_power(self, cookie):
+        self._bus.get_object(*POLICY[:2]).ReleaseInhibition(cookie, dbus_interface=POLICY[2], timeout=2)
+
+    def _screensaver(self):
+        return self._obj("org.freedesktop.ScreenSaver", "/ScreenSaver")
 
     def display(self, needle=None):
         if needle:

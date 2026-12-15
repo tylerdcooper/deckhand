@@ -101,7 +101,7 @@ back to the computer; touching the deck also wakes it, and that first touch does
 | --- | --- |
 | Sound | Volume, mute, switch outputs and microphones (keys light up for the current one), microphone level and mute, volume of each app |
 | Media | Play/pause, next, previous, now playing (title and artist) |
-| Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, monitor brightness |
+| Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, block sleep and screen locking, monitor brightness |
 | Time | Clock, countdown timer |
 | Home Assistant | Toggle, on and off, brightness, color temperature, scenes and scripts, thermostats, media players, numbers, any service |
 | Adafruit IO | Switch a feed between two values, send a value, show a feed's latest value live, turn a knob to change a number feed |

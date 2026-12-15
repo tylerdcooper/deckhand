@@ -786,7 +786,7 @@ function connectionsTab() {
           onchange: (e) => api("POST", "settings", { auto_switch: e.target.checked }).then(poll) }), "Let screens show themselves")),
       card(st.desktop.available, "Desktop", !st.desktop.available ? "Not available" : st.desktop.desktops.length + (st.desktop.desktops.length === 1 ? " virtual desktop, " : " virtual desktops, ") + st.desktop.monitors.length + (st.desktop.monitors.length === 1 ? " monitor" : " monitors"),
         st.desktop.monitors.map((m) => h("div", { class: "hint" }, m.name + " · brightness " + m.percent + "%")),
-        h("div", { class: "hint" }, "Night Light is " + (st.desktop.night_light ? "on" : "off") + (st.desktop.window ? " · in front: " + st.desktop.window : "")),
+        h("div", { class: "hint" }, "Night Light is " + (st.desktop.night_light ? "on" : "off") + (st.desktop.awake ? " · blocking sleep and screen locking" : "") + (st.desktop.window ? " · in front: " + st.desktop.window : "")),
         h("div", { class: "hint" }, st.recording.length ? "Using the microphone: " + st.recording.join(", ") : "No app is using the microphone")),
       card(st.outputs.length > 0, "Sound", st.outputs.length + " outputs, " + st.inputs.length + " microphones",
         h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound"),

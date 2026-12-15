@@ -191,6 +191,7 @@ ICONS = {
     "blinds": "M4 4h16v14H4zM4 8.7h16M4 13.3h16M16 18v3",
     "curtains": "M3 3h18M5 3v18c3-3 5-9 5-18M19 3v18c-3-3-5-9-5-18",
     "unlock": "M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.5-2",
+    "lock-off": "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3M4 4l16 16",
     "key": "M7.5 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11.5 12H21M17 12v3.5M21 12v3",
     "door-open": "M3 21h18M18 21V5h-4M6 21V5l8-2.5V21M10.5 12h.01",
     "doorbell": "M9 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM4.5 9a5 5 0 0 0 0 6M19.5 9a5 5 0 0 1 0 6",
@@ -339,7 +340,7 @@ GROUPS = [
     ]),
     ("Home & lights", [
         "home", "bulb", "bulb-on", "bulb-off", "lamp", "desk-lamp", "ceiling-light", "led-strip",
-        "outlet", "plant", "window", "blinds", "curtains", "door", "door-open", "lock", "unlock",
+        "outlet", "plant", "window", "blinds", "curtains", "door", "door-open", "lock", "lock-off", "unlock",
         "key", "doorbell", "garage", "car", "motion", "siren", "bed", "sofa",
     ]),
     ("Climate & weather", [
