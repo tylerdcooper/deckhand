@@ -789,7 +789,7 @@ function connectionsTab() {
         h("div", { class: "hint" }, "Night Light is " + (st.desktop.night_light ? "on" : "off") + (st.desktop.window ? " · in front: " + st.desktop.window : "")),
         h("div", { class: "hint" }, "Sleep mode · " + (st.desktop.power_mode || "Unavailable") +
           (st.desktop.plasma_awake ? " · switch off in Plasma’s Power and Battery panel" :
-            st.desktop.power_verified ? " · Plasma confirms sleep and idle are blocked" : "")),
+            st.desktop.power_verified ? " · Automatic sleep blocked · Screen can turn off and lock" : "")),
         h("div", { class: "hint" }, st.recording.length ? "Using the microphone: " + st.recording.join(", ") : "No app is using the microphone")),
       card(st.outputs.length > 0, "Sound", st.outputs.length + " outputs, " + st.inputs.length + " microphones",
         h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound"),

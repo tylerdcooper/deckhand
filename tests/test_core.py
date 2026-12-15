@@ -193,18 +193,17 @@ class KeepAwake(unittest.TestCase):
     def setUp(self):
         from unittest.mock import Mock
         from deckhand.app import App
-        from deckhand.desktop import INHIBITORS, POWER
+        from deckhand.desktop import POWER, SLEEP_INHIBIT
         self.app = App()
         self.d = self.app.desktop
         self.d._bus = Mock()
         self.apps = {}
         self.d._power_blocks = lambda: self.apps
-        self.power, self.screen, self.suspend = Mock(), Mock(), Mock()
+        self.power, self.suspend = Mock(), Mock()
         self.power.Inhibit.return_value = 11
-        self.screen.Inhibit.return_value = 22
         self.suspend.CanSuspend.return_value = True
-        objects = {INHIBITORS[0][0]: self.power, INHIBITORS[1][0]: self.screen, POWER: self.suspend}
-        self.d._obj = lambda service, path: objects[service]
+        objects = {SLEEP_INHIBIT: self.power, POWER: self.suspend}
+        self.d._obj = Mock(side_effect=lambda service, path: objects[service])
         self.d._refresh_power()
         self.knob = {"label": "Power", "turn": "desktop.keep_awake", "push": "desktop.sleep"}
         self.app.screens = [("audio", {"screen": "audio", "knobs": {"4": self.knob}})]
@@ -213,34 +212,49 @@ class KeepAwake(unittest.TestCase):
         async def exercise():
             self.assertFalse(check_screen(self.app.screens[0][1]))
             self.assertEqual(self.app._segment(self.knob)["icon"], "moon")
-            for ticks in (3, 1, 0):
-                await self.app.handle(("turn", 3, ticks))
+            await self.app.handle(("turn", 3, 1))
+            await self.app.handle(("turn", 3, 0))
             self.assertTrue(self.d.awake)
+            self.d._obj.assert_called_once_with("org.freedesktop.PowerManagement.Inhibit",
+                                                "/org/freedesktop/PowerManagement/Inhibit")
             self.power.Inhibit.assert_called_once()
-            self.screen.Inhibit.assert_called_once()
             await self.app.handle(("push", 3, True))
+            await self.app.handle(("push", 3, False))
             self.suspend.Suspend.assert_not_called()
-            self.apps["deckhand"] = {"sleep", "idle"}
+            self.apps["deckhand"] = {"sleep"}
             self.d._refresh_power()
             self.assertEqual(self.app._segment(self.knob)["icon"], "coffee")
             self.assertTrue(self.d.power_verified)
-            await self.app.handle(("turn", 3, -2))
+            await self.app.handle(("turn", 3, 1))
             self.assertEqual(self.power.UnInhibit.call_args.args, (11,))
-            self.assertEqual(self.screen.UnInhibit.call_args.args, (22,))
             self.apps.clear()
-            await self.app.handle(("turn", 3, -1))
+            self.d._refresh_power()
             self.assertFalse(self.d.awake)
+            for ticks, enabled in [(-1, True), (-1, False), (3, True), (-2, False)]:
+                await self.app.handle(("turn", 3, ticks))
+                self.assertEqual(self.d.awake, enabled)
             self.suspend.Suspend.assert_not_called()
             await self.app.handle(("push", 3, True))
             await self.app.handle(("push", 3, False))
             self.suspend.Suspend.assert_called_once()
         asyncio.run(exercise())
 
+    def test_fast_turns_while_plasma_is_updating(self):
+        self.d.toggle_awake()
+        self.apps["deckhand"] = {"sleep"}
+        self.d.toggle_awake()
+        self.d.sleep()
+        self.suspend.Suspend.assert_not_called()
+        self.d.toggle_awake()
+        self.assertEqual(self.power.Inhibit.call_count, 2)
+        self.power.UnInhibit.assert_called_once()
+        self.assertTrue(self.d.awake)
+
     def test_manual_switch_and_unknown_state_veto_sleep(self):
         self.apps["org.kde.plasmashell"] = {"sleep", "idle"}
         self.d.sleep()
-        self.d.set_awake(True)
-        self.d.set_awake(False)
+        self.d.toggle_awake()
+        self.d.toggle_awake()
         self.assertTrue(self.d.plasma_awake)
         self.assertEqual(self.app._segment(self.knob)["detail"], "On in Plasma")
         self.power.Inhibit.assert_not_called()
@@ -257,25 +271,24 @@ class KeepAwake(unittest.TestCase):
         self.assertEqual(key.look(self.app, {})["icon"], "coffee")
         asyncio.run(key.press(self.app, {}))
         self.assertFalse(self.d.awake)
-        self.screen.Inhibit.side_effect = RuntimeError("screen saver unavailable")
-        self.d.set_awake(True)
+        self.power.Inhibit.side_effect = RuntimeError("power service unavailable")
+        self.d.toggle_awake()
         self.assertFalse(self.d.awake)
-        self.assertEqual(self.power.UnInhibit.call_count, 2)
+        self.power.UnInhibit.assert_called_once()
         self.assertEqual(self.app._segment(self.knob)["color"], "red")
         self.d.sleep()
         self.suspend.Suspend.assert_not_called()
 
     def test_release_failure_can_be_retried(self):
-        self.d.set_awake(True)
-        self.screen.UnInhibit.side_effect = [RuntimeError("busy"), None]
-        self.d.set_awake(False)
+        self.d.toggle_awake()
+        self.power.UnInhibit.side_effect = [RuntimeError("busy"), None]
+        self.d.toggle_awake()
         self.d.sleep()
         self.suspend.Suspend.assert_not_called()
         self.assertTrue(self.d.awake)
-        self.d.set_awake(False)
+        self.d.toggle_awake()
         self.assertFalse(self.d.awake)
-        self.power.UnInhibit.assert_called_once()
-        self.assertEqual(self.screen.UnInhibit.call_count, 2)
+        self.assertEqual(self.power.UnInhibit.call_count, 2)
 
     def test_mic_cycle_wraps(self):
         from unittest.mock import AsyncMock

@@ -117,7 +117,7 @@ back to the computer; touching the deck also wakes it, and that first touch does
 | --- | --- |
 | Sound | Volume, mute, switch outputs and microphones (keys light up for the current one), microphone level and mute, volume of each app |
 | Media | Play/pause, next, previous, now playing (title and artist) |
-| Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, block sleep and screen locking, monitor brightness |
+| Desktop | Virtual desktops, overview and window views, lock, screenshot, Night Light, Do Not Disturb, prevent automatic sleep, monitor brightness |
 | Time | Clock, countdown timer |
 | Home Assistant | Toggle, on and off, brightness, color temperature, scenes and scripts, thermostats, media players, numbers, any service |
 | Adafruit IO | Switch a feed between two values, send a value, show a feed's latest value live, turn a knob to change a number feed |
@@ -143,9 +143,11 @@ Use this assignment for the far-right knob in a screen’s `knobs` object.
 }
 ```
 
-Turn right for **Stay awake** (coffee) or left for **Auto sleep** (moon). Multiple clicks in the same direction select the same mode. Press to suspend only in Auto sleep. Turning left restores normal idle behavior. It never suspends the computer by itself. The deck’s own display timeout is separate.
+Turn the knob in either direction to switch between **Stay awake** (coffee) and **Auto sleep** (moon). You can keep turning the same way to cycle between them. Pressing the knob suspends the computer only in Auto sleep. Turning alone never triggers suspend.
 
-Deckhand asks KDE for sleep and screen-lock blocks through the [same two interfaces as the battery widget](https://github.com/KDE/powerdevil/blob/master/applets/batterymonitor/plugin/inhibitmonitor_p.cpp). It checks the active requests with PowerDevil, which can take several seconds. Deckhand releases its requests on exit. The [battery widget’s manual switch](https://github.com/KDE/powerdevil/blob/master/applets/batterymonitor/main.qml) controls its own requests. If the strip says **On in Plasma**, turn that switch off in Power and Battery. Other apps and system policies can also affect idle sleep.
+Stay awake blocks automatic computer sleep. Your screen can still dim, turn off and lock on its usual schedule. The Stream Deck’s own display timeout is separate.
+
+Deckhand makes one sleep request and checks it with KDE PowerDevil, which can take several seconds. Switching back to Auto sleep or quitting Deckhand releases the request. The [battery widget’s manual switch](https://github.com/KDE/powerdevil/blob/master/applets/batterymonitor/main.qml) controls its own requests. If the strip says **On in Plasma**, turn that switch off in Power and Battery. Other apps and system policies can also affect idle sleep.
 
 A key assigned `desktop.keep_awake` toggles the same Deckhand setting. Use `audio.next_input` on a spare key to cycle microphones when the input knob is used for power.
 

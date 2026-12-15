@@ -1034,8 +1034,8 @@ class DesktopDnd:
         app.desktop.toggle_dnd()
 
 
-@action("desktop.keep_awake", "Turn right to stay awake or left for automatic sleep. As a key, toggle the "
-        "block. Pair the knob with desktop.sleep on push.", use="key, knob turn, knob push")
+@action("desktop.keep_awake", "Turn either way or tap a key to toggle automatic sleep. The screen "
+        "can still turn off and lock. Pair with desktop.sleep on push.", use="key, knob turn, knob push")
 class DesktopKeepAwake:
     def look(self, app, p):
         label, detail, icon, color = app.desktop.power_display(key=True)
@@ -1048,7 +1048,7 @@ class DesktopKeepAwake:
 
     async def turn(self, app, p, d):
         if d:
-            app.desktop.set_awake(d > 0)
+            app.desktop.toggle_awake()
 
     async def press(self, app, p):
         app.desktop.toggle_awake()
