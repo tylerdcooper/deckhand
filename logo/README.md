@@ -17,13 +17,16 @@ deck's own look: white on black for keys that are off, amber for the one that is
 | [`deckhand-logo.svg`](deckhand-logo.svg) | Mark and name, for dark backgrounds. |
 | [`deckhand-logo-light.svg`](deckhand-logo-light.svg) | Mark and name, for light backgrounds. |
 | [`deckhand-tray.svg`](deckhand-tray.svg) | One-color mark for the system tray and other 16–22 px places. |
-| [`deckhand-tray-off.svg`](deckhand-tray-off.svg) | The same, dimmed: the tray icon when no deck is plugged in. |
+| [`deckhand-tray-off.svg`](deckhand-tray-off.svg) | The same mark at 45% opacity when disconnected or asleep. |
 | [`png/`](png) | The mark at 16–1024 px, both lockups 1200 px wide, and `social-preview.png` (1280×640) for the repo's social preview. |
 | [`variants/`](variants) | The uffda hub light and dark tiles, plus the alternate amber and initial-letter concepts. |
 | [`alternate-hand/`](alternate-hand) | The other finished concept, a hand made of keys, kept for reference. `build.py` regenerates it. |
 
 The app's own copies are in [`../deckhand/icons`](../deckhand/icons): `deckhand.svg` (the mark),
 `logo.svg` (the dark lockup, used in the app's header) and the two tray icons.
+The tray follows the [uffda hub desktop standard](https://uffdahub.com/developers/#tray).
+The white SVGs switch to charcoal on light panels. Keep their transparent cutouts and
+leave the launcher artwork in full color.
 
 ## uffda hub
 

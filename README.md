@@ -95,6 +95,9 @@ The incoming commit must pass the desktop tests in a temporary directory with a 
 
 ## Using it
 
+The tray shows a transparent D with three keys, white on dark panels and charcoal on light
+panels. It dims while the deck is asleep or unplugged. Hover for the exact status.
+
 Open **Deckhand** from the app launcher or the tray, or run `deckhand open`. The app is served at
 http://localhost:7337 and only accepts connections from this computer.
 

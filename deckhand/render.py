@@ -50,6 +50,10 @@ def icon(name, size, hexcolor):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{size}" height="{size}">'
            f'<path d="{path}" fill="none" stroke="{hexcolor}" stroke-width="1.8" '
            f'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return svg_image(svg, size)
+
+
+def svg_image(svg, size):
     handle = Rsvg.Handle.new_from_data(svg.encode())
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     rect = Rsvg.Rectangle()

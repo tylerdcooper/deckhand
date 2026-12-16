@@ -5,8 +5,11 @@ Plasma's tray speaks the StatusNotifierItem protocol over D-Bus, with its menu d
 com.canonical.dbusmenu. Both are served here with dbus-python, on the D-Bus thread that
 desktop.Desktop.start() runs (setup() is called there with that thread's bus).
 """
+from functools import lru_cache
 import os
 from pathlib import Path
+
+from .tray_theme import plasma_dark
 
 ICONS = Path(__file__).resolve().parent / "icons"
 SNI = "org.kde.StatusNotifierItem"
@@ -14,6 +17,26 @@ WATCHER = "org.kde.StatusNotifierWatcher"
 MENU = "com.canonical.dbusmenu"
 PROPS = "org.freedesktop.DBus.Properties"
 OPEN, STATUS, SEP, QUIT = 1, 2, 3, 4
+
+
+@lru_cache(maxsize=4)
+def tray_pixmaps(dark, active):
+    """Give Plasma actual pixels so icon theme lookup cannot substitute the launcher tile."""
+    import dbus
+    from .render import svg_image
+    artwork = ICONS / ("deckhand-tray.svg" if active else "deckhand-tray-off.svg")
+    svg = artwork.read_text(encoding="utf-8")
+    if not dark:
+        svg = svg.replace("#ffffff", "#22262a")
+    images = dbus.Array([], signature="(iiay)")
+    for size in (16, 22, 24, 32, 44, 48, 64):
+        # StatusNotifierItem expects network-order ARGB, PIL returns straight RGBA.
+        rgba = svg_image(svg, size).tobytes()
+        argb = bytearray(len(rgba))
+        for target, source in enumerate((3, 0, 1, 2)):
+            argb[target::4] = rgba[source::4]
+        images.append(dbus.Struct((size, size, dbus.ByteArray(bytes(argb))), signature="iiay"))
+    return images
 
 
 def status_text(connected, asleep, others):
@@ -31,6 +54,7 @@ class Tray:
         self.state = (False, None, [])
         self._item = self._menu = None
         self._revision = 1
+        self._dark = plasma_dark()
 
     # ------------------------------------------------- from the app's thread
     def update(self, connected, asleep, others):
@@ -50,14 +74,21 @@ class Tray:
         self._menu.LayoutUpdated(self._revision, 0)
         return False
 
+    def _check_theme(self):
+        dark = plasma_dark()
+        if self._dark != dark:
+            self._dark = dark
+            self._item.NewIcon()
+        return True
+
     def _sni_props(self):
         import dbus
         connected, asleep, others = self.state
         text = status_text(*self.state)
         return {
             "Category": "Hardware", "Id": "deckhand", "Title": "Deckhand", "Status": "Active",
-            "IconName": "deckhand-tray" if connected and not asleep else "deckhand-tray-off",
-            "IconThemePath": str(ICONS), "AttentionIconName": "", "OverlayIconName": "",
+            "IconName": "", "IconPixmap": tray_pixmaps(self._dark, connected and not asleep),
+            "IconThemePath": "", "AttentionIconName": "", "OverlayIconName": "",
             "ToolTip": dbus.Struct(("", dbus.Array([], signature="(iiay)"), "Deckhand", text), signature="sa(iiay)ss"),
             "Menu": dbus.ObjectPath("/MenuBar"), "ItemIsMenu": False, "WindowId": dbus.Int32(0),
         }
@@ -183,3 +214,5 @@ class Tray:
                 except dbus.DBusException as e:
                     print("tray:", repr(e), flush=True)
         bus.watch_name_owner(WATCHER, register)
+        from gi.repository import GLib
+        GLib.timeout_add_seconds(3, self._check_theme)
