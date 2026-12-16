@@ -139,6 +139,8 @@ class Deck:
                 r = os.read(self.fd, 64)
             except BlockingIOError:
                 break
+            if not r:
+                raise OSError("Stream Deck disconnected")
             if len(r) < 5 or r[0] != 1:
                 continue
             kind = r[1]

@@ -40,9 +40,15 @@ class Desktop(unittest.IsolatedAsyncioTestCase):
         self.app._last_input = 0
         self.assertFalse(status()["busy"])
         self.assertEqual(set(status()), {"busy", "tree", "connected"})
-        self.app.desktop.awake = True
-        self.assertTrue(status()["busy"])
-        self.app.desktop.awake = False
+        # Only Deckhand's own request would be lost by restarting. Plasma's
+        # manual switch can stay on independently, even after unplugging.
+        with patch.object(self.app.desktop, "_power_blocks", return_value={"plasmashell": {"sleep", "idle"}}):
+            self.app.desktop._refresh_power()
+        self.assertTrue(self.app.desktop.awake)
+        self.assertFalse(status()["busy"])
+        with patch.object(self.app.desktop, "_sleep_block", Mock()):
+            self.assertTrue(status()["busy"])
+        self.app.desktop.awake = self.app.desktop.plasma_awake = False
         self.app.timers["tea"] = {"ends": 100}
         self.assertTrue(status()["busy"])
         self.app.timers.clear()

@@ -60,7 +60,7 @@ class Web:
         dev = lambda d, cur: {"name": d.label, "id": d.name, "hardware": d.hardware, "renamable": d.renamable,
                               "current": d.name == cur, "volume": d.volume, "muted": d.muted}
         return {
-            "deck": {"connected": bool(app.deck), **app.deck_info, "others": app.other_decks,
+            "deck": {"connected": app.deck_connected, **app.deck_info, "others": app.other_decks,
                      "idle_watch": app.idle.available},
             "brightness": app.config.get("brightness", 60),
             "port": self.port,
@@ -80,6 +80,7 @@ class Web:
                         "monitors": [{"name": d.label, "percent": d.percent} for d in app.desktop.displays],
                         "night_light": app.desktop.night_light, "awake": app.desktop.awake,
                         "power_mode": app.desktop.power_display()[0], "plasma_awake": app.desktop.plasma_awake,
+                        "keeping_awake": app.desktop.keeping_awake,
                         "power_verified": app.desktop.power_verified, "window": app.desktop.window[0]},
             "outputs": [dev(d, app.audio.default_output) for d in app.audio.outputs],
             "inputs": [dev(d, app.audio.default_input) for d in app.audio.inputs],
@@ -95,11 +96,11 @@ class Web:
         app = self.app
         parts = [p for p in path.split("/") if p][1:]  # after "api"
         if verb == "GET" and parts == ["update-status"]:
-            busy = (app.desktop.awake or app._running or app.overlays or app._held or self.uffda.lock.locked()
+            busy = (app.desktop.keeping_awake or app._running or app.overlays or app._held or self.uffda.lock.locked()
                     or (self.uffda.pending and self.uffda.pending[3] > time.monotonic())
                     or any(t["ends"] for t in app.timers.values())
                     or time.monotonic() - app._last_input < 30)
-            return {"tree": self.tree, "busy": bool(busy), "connected": bool(app.deck)}
+            return {"tree": self.tree, "busy": bool(busy), "connected": app.deck_connected}
         if verb == "GET" and parts == ["state"]:
             return self.state()
         if verb == "POST" and parts == ["render"]:

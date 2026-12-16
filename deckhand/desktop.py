@@ -19,8 +19,9 @@ BUS_NAME = "io.github.deckhand.Desktop"
 POLICY = ("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent",
           "org.kde.Solid.PowerManagement.PolicyAgent")
 POWER = "org.freedesktop.PowerManagement"
-SLEEP_INHIBIT = POWER + ".Inhibit"
-AWAKE_REASON = "Keeping the computer awake from the Stream Deck"
+# PowerDevil PolicyAgent::RequiredPolicy, combined in one request.
+KEEP_AWAKE = 1 | 4  # InterruptSession | ChangeScreenSettings
+AWAKE_REASON = "Keeping the computer and screen awake from the Stream Deck"
 SCRIPT = """
 function report(w) {
     callDBus("%s", "/", "%s", "Window", w ? String(w.resourceClass) : "", w ? String(w.caption) : "");
@@ -180,9 +181,10 @@ class Desktop:
         except Exception as e:
             if getattr(e, "get_dbus_name", lambda: "")() != "org.freedesktop.DBus.Error.UnknownProperty":
                 raise
-            # Plasma before ActiveInhibitions exposes just an app -> reason map.
+            # Older Plasma lists app/reason pairs without policy flags.
             active = self._obj(*POLICY[:2]).ListInhibitions(dbus_interface=POLICY[2], timeout=1)
-            return {str(who): {"sleep"} for who in active}
+            names = active if isinstance(active, dict) else (row[0] for row in active if row)
+            return {str(who): {"sleep", "idle"} for who in names}
         blocks = {}
         for what, who, reason, mode, flags in active:
             if mode == "block":
@@ -198,15 +200,21 @@ class Desktop:
         self.power_ready = True
         self.plasma_awake = any(blocks.get(name, set()) & {"sleep", "idle"}
                                 for name in ("plasmashell", "org.kde.plasmashell"))
-        self.power_verified = "sleep" in blocks.get("deckhand", set())
-        self.awake = bool(self._sleep_block or self.plasma_awake or self.power_verified)
+        ours = blocks.get("deckhand", set())
+        self.power_verified = {"sleep", "idle"} <= ours
+        self.awake = bool(self.keeping_awake or self.plasma_awake or ours)
+
+    @property
+    def keeping_awake(self):
+        """Only the request held by this Deckhand process, including while pending."""
+        return self._sleep_block is not None
 
     def power_display(self, *, key=False, push_sleep=False):
         if not self.power_ready:
             return "Unavailable", "Check Plasma", "moon", "dim"
         if self._power_error:
             return "Check power", self._power_error, "coffee" if self.awake else "moon", "red"
-        if self.plasma_awake:
+        if self.plasma_awake and not self.keeping_awake:
             return "Stay awake", "On in Plasma", "coffee", "amber"
         if self._sleep_block:
             # PowerDevil publishes new requests after a short grace period.
@@ -220,39 +228,52 @@ class Desktop:
         detail = "Tap to stay awake" if key else "Press to sleep" if push_sleep else "Turn to stay awake"
         return "Auto sleep", detail, "moon", "blue"
 
-    def toggle_awake(self):
-        self._refresh_power()
-        self._power_error = ""
-        # Use our cookie for rapid turns, since Plasma can lag behind a release.
-        if self._sleep_block:
-            obj, cookie = self._sleep_block
-            try:
-                obj.UnInhibit(cookie, dbus_interface=SLEEP_INHIBIT, timeout=2)
-            except Exception as e:
-                # If the daemon exited, the old request is already gone.
-                if getattr(e, "get_dbus_name", lambda: "")() not in (
-                        "org.freedesktop.DBus.Error.NameHasNoOwner", "org.freedesktop.DBus.Error.ServiceUnknown"):
-                    print("desktop: release failed:", repr(e), flush=True)
-                    self._power_error = "Retry to release"
-                    return
+    def release_awake(self):
+        """Drop only our request, even during Plasma's initial grace period."""
+        if not self.keeping_awake:
+            return
+        bus, obj, cookie = self._sleep_block
+        try:
+            obj.ReleaseInhibition(cookie, dbus_interface=POLICY[2], timeout=1)
+        except Exception as e:
+            print("desktop: closing power connection after release failed:", repr(e), flush=True)
+        finally:
+            # PowerDevil also drops pending and active requests when their
+            # sender leaves. Never close the shared desktop connection here.
+            bus.close()
             self._sleep_block = None
-        elif self.power_ready and not self.plasma_awake:
-            try:
-                # Leave display blanking and screen locking on their normal timers.
-                obj = self._obj(SLEEP_INHIBIT, "/org/freedesktop/PowerManagement/Inhibit")
-                cookie = obj.Inhibit("deckhand", AWAKE_REASON, dbus_interface=SLEEP_INHIBIT, timeout=2)
-                self._sleep_block = (obj, cookie)
-                self._requested_at = time.monotonic()
-                self.awake = True
-            except Exception as e:
-                print("desktop: block failed:", repr(e), flush=True)
-                self._power_error = "Try again"
+        self._refresh_power()
+
+    def toggle_awake(self):
+        self._power_error = ""
+        if self.keeping_awake:
+            self.release_awake()
+            return
+        self._refresh_power()
+        if not self.power_ready or self.plasma_awake:
+            return
+        bus = None
+        try:
+            # A separate connection ties the request to this one toggle. Even
+            # a lost AddInhibition reply cannot strand it on the shared bus.
+            bus = self._dbus.SessionBus(private=True)
+            obj = bus.get_object(*POLICY[:2])
+            cookie = obj.AddInhibition(KEEP_AWAKE, "deckhand", AWAKE_REASON,
+                                       dbus_interface=POLICY[2], timeout=2)
+            self._sleep_block = (bus, obj, cookie)
+            self._requested_at = time.monotonic()
+            self.awake = True
+        except Exception as e:
+            if bus is not None:
+                bus.close()
+            print("desktop: block failed:", repr(e), flush=True)
+            self._power_error = "Try again"
         self._refresh_power()
 
     def sleep(self):
         """Suspend through Plasma only on an explicit press in verified automatic mode."""
         self._refresh_power()
-        if not self.power_ready or self.awake or self._sleep_block or self._power_error:
+        if not self.power_ready or self.awake or self.keeping_awake or self._power_error:
             return
         try:
             power = self._obj(POWER, "/org/freedesktop/PowerManagement")

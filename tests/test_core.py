@@ -193,16 +193,20 @@ class KeepAwake(unittest.TestCase):
     def setUp(self):
         from unittest.mock import Mock
         from deckhand.app import App
-        from deckhand.desktop import POWER, SLEEP_INHIBIT
+        from deckhand.desktop import POWER
         self.app = App()
+        self.app.deck = Mock(path="/dev/hidraw-test")
         self.d = self.app.desktop
         self.d._bus = Mock()
+        self.d._dbus = Mock()
+        self.private = self.d._dbus.SessionBus.return_value
         self.apps = {}
         self.d._power_blocks = lambda: self.apps
         self.power, self.suspend = Mock(), Mock()
-        self.power.Inhibit.return_value = 11
+        self.private.get_object.return_value = self.power
+        self.power.AddInhibition.return_value = 11
         self.suspend.CanSuspend.return_value = True
-        objects = {SLEEP_INHIBIT: self.power, POWER: self.suspend}
+        objects = {POWER: self.suspend}
         self.d._obj = Mock(side_effect=lambda service, path: objects[service])
         self.d._refresh_power()
         self.knob = {"label": "Power", "turn": "desktop.keep_awake", "push": "desktop.sleep"}
@@ -215,18 +219,21 @@ class KeepAwake(unittest.TestCase):
             await self.app.handle(("turn", 3, 1))
             await self.app.handle(("turn", 3, 0))
             self.assertTrue(self.d.awake)
-            self.d._obj.assert_called_once_with("org.freedesktop.PowerManagement.Inhibit",
-                                                "/org/freedesktop/PowerManagement/Inhibit")
-            self.power.Inhibit.assert_called_once()
+            self.d._dbus.SessionBus.assert_called_once_with(private=True)
+            self.power.AddInhibition.assert_called_once()
+            self.assertEqual(self.power.AddInhibition.call_args.args[:2], (5, "deckhand"))
             await self.app.handle(("push", 3, True))
             await self.app.handle(("push", 3, False))
             self.suspend.Suspend.assert_not_called()
             self.apps["deckhand"] = {"sleep"}
             self.d._refresh_power()
+            self.assertFalse(self.d.power_verified)
+            self.apps["deckhand"].add("idle")
+            self.d._refresh_power()
             self.assertEqual(self.app._segment(self.knob)["icon"], "coffee")
             self.assertTrue(self.d.power_verified)
             await self.app.handle(("turn", 3, 1))
-            self.assertEqual(self.power.UnInhibit.call_args.args, (11,))
+            self.assertEqual(self.power.ReleaseInhibition.call_args.args, (11,))
             self.apps.clear()
             self.d._refresh_power()
             self.assertFalse(self.d.awake)
@@ -246,8 +253,8 @@ class KeepAwake(unittest.TestCase):
         self.d.sleep()
         self.suspend.Suspend.assert_not_called()
         self.d.toggle_awake()
-        self.assertEqual(self.power.Inhibit.call_count, 2)
-        self.power.UnInhibit.assert_called_once()
+        self.assertEqual(self.power.AddInhibition.call_count, 2)
+        self.power.ReleaseInhibition.assert_called_once()
         self.assertTrue(self.d.awake)
 
     def test_manual_switch_and_unknown_state_veto_sleep(self):
@@ -257,8 +264,8 @@ class KeepAwake(unittest.TestCase):
         self.d.toggle_awake()
         self.assertTrue(self.d.plasma_awake)
         self.assertEqual(self.app._segment(self.knob)["detail"], "On in Plasma")
-        self.power.Inhibit.assert_not_called()
-        self.power.UnInhibit.assert_not_called()
+        self.power.AddInhibition.assert_not_called()
+        self.power.ReleaseInhibition.assert_not_called()
         self.d._power_blocks = lambda: 1 / 0
         self.d.sleep()
         self.assertFalse(self.d.power_ready)
@@ -271,24 +278,110 @@ class KeepAwake(unittest.TestCase):
         self.assertEqual(key.look(self.app, {})["icon"], "coffee")
         asyncio.run(key.press(self.app, {}))
         self.assertFalse(self.d.awake)
-        self.power.Inhibit.side_effect = RuntimeError("power service unavailable")
+        self.power.AddInhibition.side_effect = RuntimeError("power service unavailable")
         self.d.toggle_awake()
         self.assertFalse(self.d.awake)
-        self.power.UnInhibit.assert_called_once()
+        self.power.ReleaseInhibition.assert_called_once()
         self.assertEqual(self.app._segment(self.knob)["color"], "red")
         self.d.sleep()
         self.suspend.Suspend.assert_not_called()
+        self.assertEqual(self.private.close.call_count, 2)
 
-    def test_release_failure_can_be_retried(self):
+    def test_failed_release_still_drops_private_connection(self):
         self.d.toggle_awake()
-        self.power.UnInhibit.side_effect = [RuntimeError("busy"), None]
-        self.d.toggle_awake()
+        self.power.ReleaseInhibition.side_effect = RuntimeError("busy")
+        self.apps["deckhand"] = {"sleep", "idle"}
+        self.app._device_changed("remove", self.app.deck.path)
+        self.private.close.assert_called_once()
+        self.d._bus.close.assert_not_called()
+        self.assertFalse(self.d.keeping_awake)
         self.d.sleep()
         self.suspend.Suspend.assert_not_called()
-        self.assertTrue(self.d.awake)
-        self.d.toggle_awake()
+        self.apps.clear()
+        self.d._refresh_power()
         self.assertFalse(self.d.awake)
-        self.assertEqual(self.power.UnInhibit.call_count, 2)
+
+    def test_unplug_while_pending_blocks_queued_actions(self):
+        self.d.toggle_awake()
+        self.app._device_changed("remove", "/dev/another-device")
+        self.assertTrue(self.d.keeping_awake)
+        self.app._device_changed("remove", self.app.deck.path)
+        self.assertFalse(self.d.keeping_awake)
+        self.assertFalse(self.d.awake)
+        asyncio.run(self.app.handle(("turn", 3, -1)))
+        self.app.deck = None
+        asyncio.run(ACTIONS["desktop.keep_awake"].press(self.app, {}))
+        asyncio.run(self.app.handle(("push", 3, True)))
+        self.suspend.Suspend.assert_not_called()
+        self.power.AddInhibition.assert_called_once()
+        self.power.ReleaseInhibition.assert_called_once()
+        self.private.close.assert_called_once()
+
+    def test_macro_cannot_restore_power_after_reconnect(self):
+        from unittest.mock import Mock
+
+        async def exercise():
+            macro = {"do": [{"do": "wait", "seconds": 0.01}, "desktop.keep_awake", "desktop.sleep"]}
+            await self.app._fire(macro, "do")
+            self.app._device_changed("remove", self.app.deck.path)
+            self.app.deck = Mock(path="/dev/reconnected")
+            self.app._gone = False
+            await asyncio.sleep(0.1)
+            self.power.AddInhibition.assert_not_called()
+            self.suspend.Suspend.assert_not_called()
+        asyncio.run(exercise())
+
+    def test_read_error_releases_only_deckhand(self):
+        self.d.toggle_awake()
+        self.apps["org.kde.plasmashell"] = {"sleep", "idle"}
+        self.app._events = []
+        self.app.deck.read_events.side_effect = OSError("unplugged")
+        self.app._on_readable()
+        self.assertFalse(self.app.deck_connected)
+        self.assertFalse(self.d.keeping_awake)
+        self.assertTrue(self.d.plasma_awake)
+        self.assertTrue(self.d.awake)
+        self.assertEqual(self.power.ReleaseInhibition.call_args.args, (11,))
+
+    def test_missing_device_without_hotplug_event(self):
+        from unittest.mock import patch
+        self.d.toggle_awake()
+        self.app.config["sleep_minutes"] = 0
+        with patch.object(Path, "exists", return_value=False):
+            self.app._sleep_check()
+        self.assertFalse(self.app.deck_connected)
+        self.assertFalse(self.d.keeping_awake)
+        self.private.close.assert_called_once()
+
+    def test_session_draw_failure_then_reconnect(self):
+        from unittest.mock import AsyncMock, Mock, patch
+        async def exercise():
+            self.app.deck = None
+            self.app.audio.refresh = AsyncMock()
+            self.app._plug_screen = Mock()
+            def draw():
+                self.assertTrue(self.app.deck_connected)
+                self.assertFalse(self.d.keeping_awake)
+                if not self.power.AddInhibition.called:
+                    self.d.toggle_awake()
+                raise OSError("device gone")
+            self.app.draw = draw
+            loop = asyncio.get_running_loop()
+            with patch.object(device, "scan", return_value=("/dev/test", [])), patch.object(device, "Deck"), \
+                    patch.object(loop, "add_reader"), patch.object(loop, "remove_reader"):
+                for _ in range(2):
+                    await self.app._session()
+                    self.assertFalse(self.app.deck_connected)
+                    self.assertFalse(self.d.keeping_awake)
+            self.power.AddInhibition.assert_called_once()
+            self.power.ReleaseInhibition.assert_called_once()
+        asyncio.run(exercise())
+
+    def test_eof_is_a_disconnect(self):
+        from unittest.mock import patch
+        with patch("os.read", side_effect=[b"", BlockingIOError()]):
+            with self.assertRaises(OSError):
+                device.Deck.read_events(self.app.deck)
 
     def test_mic_cycle_wraps(self):
         from unittest.mock import AsyncMock

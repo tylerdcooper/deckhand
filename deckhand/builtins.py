@@ -1034,8 +1034,8 @@ class DesktopDnd:
         app.desktop.toggle_dnd()
 
 
-@action("desktop.keep_awake", "Turn either way or tap a key to toggle automatic sleep. The screen "
-        "can still turn off and lock. Pair with desktop.sleep on push.", use="key, knob turn, knob push")
+@action("desktop.keep_awake", "Turn either way or tap to keep the computer and screen awake. "
+        "Pauses automatic locking until turned off or unplugged.", use="key, knob turn, knob push")
 class DesktopKeepAwake:
     def look(self, app, p):
         label, detail, icon, color = app.desktop.power_display(key=True)
@@ -1047,22 +1047,24 @@ class DesktopKeepAwake:
         return {"value": value, "detail": detail, "icon": icon, "color": color}
 
     async def turn(self, app, p, d):
-        if d:
+        if d and app.deck_connected:
             app.desktop.toggle_awake()
 
     async def press(self, app, p):
-        app.desktop.toggle_awake()
+        if app.deck_connected:
+            app.desktop.toggle_awake()
 
 
 @action("desktop.sleep", "Suspend the computer only when Stay awake is off and Plasma confirms the state.",
         use="key, knob push")
 class DesktopSleep:
     def look(self, app, p):
-        blocked = app.desktop.awake or not app.desktop.power_ready
+        blocked = not app.deck_connected or app.desktop.awake or not app.desktop.power_ready
         return {"icon": "moon", "label": "Sleep", "style": "dim" if blocked else "plain"}
 
     async def press(self, app, p):
-        app.desktop.sleep()
+        if app.deck_connected:
+            app.desktop.sleep()
 
 
 @action("desktop.brightness", "Turn: brightness of your monitors.",

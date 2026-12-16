@@ -787,9 +787,11 @@ function connectionsTab() {
       card(st.desktop.available, "Desktop", !st.desktop.available ? "Not available" : st.desktop.desktops.length + (st.desktop.desktops.length === 1 ? " virtual desktop, " : " virtual desktops, ") + st.desktop.monitors.length + (st.desktop.monitors.length === 1 ? " monitor" : " monitors"),
         st.desktop.monitors.map((m) => h("div", { class: "hint" }, m.name + " · brightness " + m.percent + "%")),
         h("div", { class: "hint" }, "Night Light is " + (st.desktop.night_light ? "on" : "off") + (st.desktop.window ? " · in front: " + st.desktop.window : "")),
-        h("div", { class: "hint" }, "Sleep mode · " + (st.desktop.power_mode || "Unavailable") +
-          (st.desktop.plasma_awake ? " · switch off in Plasma’s Power and Battery panel" :
-            st.desktop.power_verified ? " · Automatic sleep blocked · Screen can turn off and lock" : "")),
+        h("div", { class: "hint" }, !st.deck.connected ? "Deckhand Stay awake is off · Stream Deck disconnected" :
+          st.desktop.keeping_awake && st.desktop.power_verified ? "Stay awake · Display stays on and automatic locking is paused" :
+          st.desktop.keeping_awake ? "Stay awake · Waiting for Plasma confirmation" :
+          st.desktop.plasma_awake ? "Deckhand Stay awake is off" : "Sleep mode · " + (st.desktop.power_mode || "Unavailable")),
+        st.desktop.plasma_awake && h("div", { class: "hint" }, "Plasma is blocking sleep separately. Turn off the manual switch in Power and Battery to allow sleep."),
         h("div", { class: "hint" }, st.recording.length ? "Using the microphone: " + st.recording.join(", ") : "No app is using the microphone")),
       card(st.outputs.length > 0, "Sound", st.outputs.length + " outputs, " + st.inputs.length + " microphones",
         h("div", { class: "hint" }, st.apps.length ? "Apps playing: " + st.apps.map((a) => a.name).join(", ") : "No apps playing sound"),

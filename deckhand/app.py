@@ -500,8 +500,13 @@ class App:
         if not self.trusted and any(name in NEEDS_APPROVAL for name, _ in found):
             return self.open_approval(self.shown_name())
 
+        deck = self.deck
+
         async def run():
             for name, p in found:
+                # A delayed power step belongs only to the original USB session.
+                if name in ("desktop.keep_awake", "desktop.sleep") and deck is not self.deck:
+                    continue
                 act = ACTIONS.get(name)
                 if act and hasattr(act, "press"):
                     try:
@@ -675,6 +680,10 @@ class App:
         self.redraw()
 
     def _sleep_check(self):
+        # Backstop for a missed hotplug notification while the deck is idle.
+        if self.desktop.keeping_awake and (not self.deck_connected or not Path(self.deck.path).exists()):
+            self._deck_gone()
+            return
         try:
             minutes = float(self.config.get("sleep_minutes") or 0)
         except (TypeError, ValueError):
@@ -758,11 +767,26 @@ class App:
                 del self.asks[ask["id"]]
 
     # ------------------------------------------------------------ loops
+    @property
+    def deck_connected(self):
+        return self.deck is not None and not self._gone
+
+    def _deck_gone(self):
+        # Release immediately, even if the session is waiting for audio or an action.
+        self._gone = True
+        self._wake.set()
+        for held in self._held.values():
+            held["timer"].cancel()
+        self._held.clear()
+        self._hints.clear()
+        self.desktop.release_awake()
+
     def _on_readable(self):
         try:
             self._events.extend(self.deck.read_events())
         except OSError:
-            self._gone = True
+            self._deck_gone()
+            return
         self._wake.set()
 
     def _ha_changed(self):
@@ -814,8 +838,7 @@ class App:
     def _device_changed(self, action, node):
         self._plugged.set()
         if action == "remove" and self.deck and node == self.deck.path:
-            self._gone = True
-            self._wake.set()
+            self._deck_gone()
 
     def _reload_approvals(self):
         self._approved = trust.load()
@@ -849,16 +872,22 @@ class App:
                 self._wake.clear()
                 events, self._events = self._events, []
                 for ev in events:
+                    if self._gone:
+                        break
                     await self.handle(ev)
+                if self._gone:
+                    break
                 if self._audio_stale:
                     self._audio_stale = False
                     await self.audio.refresh()
-                self.draw()
+                if not self._gone:
+                    self.draw()
         except OSError as e:
             log(f"deck error: {e}")
             self.deck_info = {}
         finally:
             loop.remove_reader(self.deck.fd)
+            self._deck_gone()
             self.deck.close()
             self.deck = None
             self.asleep = None
