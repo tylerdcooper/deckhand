@@ -48,12 +48,26 @@ test('hub sign-in, personal storage, tool pinning, live calls and revocation', a
   env.DECKHAND = { fetch: (url, init) => mf.dispatchFetch(url, init) };
   const request = (path, init) => mf.dispatchFetch(site + path, { redirect: 'manual', ...init });
   const auth = session => ({ Authorization: 'Bearer ' + session.token });
-  async function login(user) {
+  async function login(user, decision = 'allow') {
     const verifier = b64u.encode(crypto.getRandomValues(new Uint8Array(32)));
     const challenge = b64u.encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const nonce = 'a'.repeat(43), state = 'b'.repeat(43) + '.7337';
     const start = await request('/auth/uffda?' + new URLSearchParams({ challenge, nonce, state }));
-    const signed = await authorize(new Request(start.headers.get('location')), env, { ...user, userId: user.id }, base);
+    const url = new URL(start.headers.get('location'));
+    const account = { ...user, userId: user.id };
+    let signed = await authorize(new Request(url), env, account, base);
+    if (signed.status === 200) {
+      assert.match(await signed.text(), /Connect Deckhand on this computer/);
+      const body = new URLSearchParams(url.search);
+      body.set('decision', decision);
+      signed = await authorize(new Request(base + '/oidc/authorize', { method: 'POST', body }), env, account, base);
+    }
+    if (decision === 'deny') {
+      const result = new URL(signed.headers.get('location'));
+      assert.equal(result.searchParams.get('error'), 'access_denied');
+      assert.equal(result.searchParams.has('code'), false);
+      return;
+    }
     const back = await mf.dispatchFetch(signed.headers.get('location'), { redirect: 'manual' });
     const local = new URL(back.headers.get('location'));
     assert.equal(local.origin, 'http://127.0.0.1:7337');
@@ -73,6 +87,7 @@ test('hub sign-in, personal storage, tool pinning, live calls and revocation', a
     body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }) });
   assert.equal((await list()).status, 200);
   assert.equal((await list()).status, 401);
+  await login(owner, 'deny');
   const a = await login(owner), b = await login(guest);
   const body = JSON.stringify({ version: 1, screens: [{ screen: 'office' }], images: { test: 'a'.repeat(2000000) } });
   const put = () => request('/backup', { method: 'PUT', headers: { ...auth(a), 'X-Deckhand-Revision': 'new' }, body });
