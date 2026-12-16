@@ -4,6 +4,8 @@ export function home() {
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deckhand · uffda hub</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="https://uffdahub.com/icons/deckhand.svg">
+<link rel="icon" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" href="https://uffdahub.com/icons/deckhand-dark.svg">
 <link rel="stylesheet" href="https://uffdahub.com/styles.css">
 <link rel="stylesheet" href="https://uffdahub.com/hub.css">
 <main><div class="wrap page narrow">
