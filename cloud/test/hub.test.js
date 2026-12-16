@@ -83,8 +83,10 @@ test('hub sign-in, personal storage, tool pinning, live calls and revocation', a
   assert.equal((await request('/mcp', { method: 'POST' })).status, 401);
   assert.equal(await pinTools(env, base, app, owner), 12);
   const pass = await mintPass(env, base, app, owner);
-  const list = () => request('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + pass },
+  const list = (ticket = pass) => request('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + ticket },
     body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }) });
+  const otherApp = await mintPass(env, base, { ...app, slug: 'another' }, owner);
+  assert.equal((await list(otherApp)).status, 401);
   assert.equal((await list()).status, 200);
   assert.equal((await list()).status, 401);
   await login(owner, 'deny');

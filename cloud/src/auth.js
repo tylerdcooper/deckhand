@@ -59,7 +59,7 @@ export async function verify(env, token, type) {
     if (iss !== HUB || aud !== env.UFFDA_CLIENT_ID || !/^[0-9a-f]{32}$/.test(sub) ||
         !Number.isSafeInteger(iat) || !Number.isSafeInteger(exp) || iat > now + 5 || exp <= now || exp <= iat) return null;
     if (type !== 'JWT' && (typeof jti !== 'string' || !jti || 'nonce' in claims)) return null;
-    if (type === 'hub-pass+jwt' && (claims.scope !== 'mcp' || exp - iat > 60)) return null;
+    if (type === 'hub-pass+jwt' && (claims.app !== 'deckhand' || claims.scope !== 'mcp' || exp - iat > 60)) return null;
     if (type === 'logout+jwt' && (!claims.events?.['http://schemas.openid.net/event/backchannel-logout'] || exp - iat > 120)) return null;
     return claims;
   } catch { return null; }
