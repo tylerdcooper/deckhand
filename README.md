@@ -294,3 +294,9 @@ people use over a network, you must make its source available under the same lic
 
 Deckhand isn't made by or affiliated with Elgato or Corsair. Stream Deck is their trademark.
 
+
+## Background resource use
+
+While waiting for hardware, Deckhand refreshes media, desktop state and coding agents every ten seconds. Connected hardware and pending questions use the usual one-second cycle. Timers and device detection stay active. Some disconnected editor previews and automatic screen conditions can take up to ten seconds to catch up.
+
+Network failures delay the next automatic backup by 30 seconds, doubling to a maximum of 15 minutes. A manual backup can run immediately. The 8 MiB backup limit applies while reading pictures as well as after encoding. At most four list commands refresh concurrently, one per command. Each list result is limited to 1 MiB. The editor keeps up to 16 cached command lists.

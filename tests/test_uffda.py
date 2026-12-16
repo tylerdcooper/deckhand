@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Use an empty home and a fake transport. Never upload a real deck."""
+import asyncio
 import base64
 import hashlib
 import io
@@ -109,6 +110,59 @@ class Desktop(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(again.summary()["automatic"])
         await again.action("enable")
         self.assertTrue(again.summary()["live"])
+
+    async def test_automatic_outage_and_manual_retry(self):
+        self.cloud.save(**self.info, automatic=True)
+        self.cloud.remote = AsyncMock(side_effect=OSError())
+        clock = Mock()
+        with patch.object(uffda, 'time', clock):
+            for now in range(0, 86400, 3):
+                clock.monotonic.return_value = now
+                await self.cloud.action("auto")
+            self.assertEqual(self.cloud.remote.await_count, 100)
+            self.cloud.remote.side_effect = None
+            self.cloud.remote.return_value = dict(revision="r", saved=100, count=1)
+            await self.cloud.action("backup")
+            self.assertEqual(self.cloud.remote.await_count, 101)
+            self.assertEqual(self.cloud.retry_at, 0)
+
+    async def test_idle_probes_but_normal_timers_and_reconnect(self):
+        fake = Mock(deck=None, asks={}, _flash={})
+        clock = Mock()
+        tick = 0
+        async def sleep(_):
+            nonlocal tick
+            if tick == 61:
+                raise asyncio.CancelledError
+            clock.monotonic.return_value = tick
+            if tick == 60:
+                fake.deck = True
+            tick += 1
+        with patch.object(app, 'time', clock), patch.object(app.asyncio, 'sleep', sleep):
+            with self.assertRaises(asyncio.CancelledError):
+                await app.App._tick(fake)
+        self.assertEqual(fake._timer_check.call_count, 61)
+        for service in (fake.desktop, fake.agents, fake.media):
+            self.assertEqual(service.refresh.call_count, 7)
+
+    async def test_reap_commands_and_bound_feed(self):
+        from deckhand import processes
+        proc = await asyncio.create_subprocess_exec("sleep", "10", stdout=asyncio.subprocess.PIPE)
+        with self.assertRaises(asyncio.TimeoutError):
+            await processes.output(proc, .02)
+        self.assertIsNotNone(proc.returncode)
+        code, result = await self.app._shell("head -c 1100000 /dev/zero", 2, feed=True)
+        self.assertEqual(code, 125)
+        self.assertLess(len(result), 100)
+        self.assertEqual((await self.app._shell("sleep 2", .05))[0], 124)
+
+    async def test_setup_failure_releases_device(self):
+        handle = Mock()
+        handle.serial.side_effect = OSError()
+        with patch.object(app.device, 'scan', return_value=('fake', [])), patch.object(app.device, 'Deck', return_value=handle):
+            await self.app._session()
+        handle.close.assert_called_once()
+        self.assertIsNone(self.app.deck)
 
     async def test_automatic_backup_only_after_opt_in_and_changes(self):
         self.cloud.save(**self.info, token="private", email="a@example.org")

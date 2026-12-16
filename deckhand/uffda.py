@@ -59,6 +59,7 @@ class Uffda:
         self.connected = False
         self.notice = ""
         self.last_stamp = None
+        self.retry_at = self.failures = 0
         self.session = {}
         try:
             data = json.loads(STORE.read_text())
@@ -121,6 +122,7 @@ class Uffda:
         self.stop_live()
         self.session = {}
         self.pending = self.last_stamp = None
+        self.retry_at = self.failures = 0
         STORE.unlink(missing_ok=True)
 
     async def remote(self, method, path, body=None, replace=False):
@@ -159,6 +161,8 @@ class Uffda:
                     backup.restore(self.app, data)
                     self.notice = "Restored. Automatic backup is paused until you turn it on."
                 elif name == "backup" or (name == "auto" and self.session.get("automatic")):
+                    if name == "auto" and time.monotonic() < self.retry_at:
+                        return {}
                     stamp = backup.stamp(self.app)
                     if name == "auto" and stamp == self.last_stamp:
                         return {}
@@ -169,6 +173,7 @@ class Uffda:
                         self.save(**info, automatic=True, fingerprint=fingerprint)
                         self.notice = ""
                     self.last_stamp = stamp
+                    self.retry_at = self.failures = 0
                 elif name == "status":
                     await self.remote("GET", "/status")
                     if self.notice == "Could not reach uffda. Retrying.":
@@ -182,7 +187,11 @@ class Uffda:
                 if name == "auto":
                     self.save(automatic=False)
             except (OSError, ValueError, TypeError, http.client.HTTPException):
-                if name == "logout":
+                if name == "auto":
+                    self.retry_at = time.monotonic() + min(900, 30 * 2**self.failures)
+                    self.failures = min(5, self.failures + 1)
+                    self.notice = "Automatic backup delayed. Retrying."
+                elif name == "logout":
                     self.notice = "Signed out locally. Sign out at uffda to end the remote session."
                 elif name == "status":
                     self.notice = "Could not reach uffda. Retrying."
@@ -221,6 +230,9 @@ class Uffda:
                         await socket.send({"ping": 1})
                         msg = await asyncio.wait_for(socket.recv(), 10)
                     if "call" in msg:
+                        if len(calls) >= 8:
+                            await socket.send({"call": msg["call"], "error": True, "text": "Deckhand is busy. Try again shortly."})
+                            continue
                         # A pending question must not block another tool call.
                         task = asyncio.create_task(self.respond(socket, msg))
                         calls.add(task)
@@ -233,6 +245,8 @@ class Uffda:
                 if socket:
                     socket.close()
                 self.connected = False
+                if calls:
+                    await asyncio.gather(*calls, return_exceptions=True)
             await asyncio.sleep(10)
 
     async def run(self):

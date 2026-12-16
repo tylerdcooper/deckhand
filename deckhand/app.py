@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import os
 import re
 import shlex
 import shutil
@@ -67,6 +68,7 @@ class App:
         self._running = set()
         self._flash = {}
         self._feeds = {}
+        self._refreshing = set()
         self.deck = None
         self.deck_info = {}
         self.screens = []          # list of (name, data)
@@ -301,15 +303,35 @@ class App:
         text, until = self._flash.get(id(p), ("", 0))
         return text if time.monotonic() < until else ""
 
-    async def _shell(self, cmd, timeout=60):
+    async def _shell(self, cmd, timeout=60, *, feed=False):
         proc = await asyncio.create_subprocess_exec(
             "bash", "-c", cmd, cwd=str(Path.home()), stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True)
+        out = bytearray()
+        async def collect():
+            while chunk := await proc.stdout.read(65536):
+                out.extend(chunk)
+                if feed and len(out) > 1024 * 1024:
+                    return False
+                if not feed:
+                    del out[:-8192]  # Only the command log tail is displayed.
+            await proc.wait()
+            return True
         try:
-            out, _ = await asyncio.wait_for(proc.communicate(), timeout)
+            if not await asyncio.wait_for(collect(), timeout):
+                return 125, "list output exceeds 1 MiB"
         except asyncio.TimeoutError:
-            proc.kill()
             return 124, "timed out"
+        finally:
+            if proc.returncode is None or not proc.stdout.at_eof():
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    await asyncio.wait_for(proc.communicate(), 2)
+                except asyncio.TimeoutError:
+                    pass  # A detached application may have inherited stdout.
         return proc.returncode, out.decode(errors="replace")
 
     def run_command(self, p):
@@ -318,9 +340,11 @@ class App:
         async def job():
             self._running.add(id(p))
             self.redraw()
-            code, out = await self._shell(cmd)
-            log(f"run [{code}] {cmd}" + (f"\n{out.strip()[-800:]}" if out.strip() else ""))
-            self._running.discard(id(p))
+            try:
+                code, out = await self._shell(cmd)
+                log(f"run [{code}] {cmd}" + (f"\n{out.strip()[-800:]}" if out.strip() else ""))
+            finally:
+                self._running.discard(id(p))
             self._flash[id(p)] = ("done" if code == 0 else "failed", time.monotonic() + 2.5)
             self.redraw()
         asyncio.create_task(job())
@@ -338,7 +362,7 @@ class App:
             return
         for p in data.get("knobs", {}).values():
             cmd = p.get("items_cmd") if isinstance(p, dict) else None
-            if not cmd:
+            if not cmd or cmd in self._refreshing or len(self._refreshing) >= 4:
                 continue
             try:
                 every = max(5, float(p.get("every", 60)))
@@ -347,10 +371,18 @@ class App:
             last = self._feeds.get(cmd, (None, []))[0]
             if last is not None and time.monotonic() - last < every:
                 continue
+            if cmd not in self._feeds and len(self._feeds) >= 16:
+                self._feeds.pop(next(iter(self._feeds)))
             self._feeds[cmd] = (time.monotonic(), self._feeds.get(cmd, (0, []))[1])
+            self._refreshing.add(cmd)
 
             async def job(cmd=cmd):
-                code, out = await self._shell(cmd, 30)
+                try:
+                    code, out = await self._shell(cmd, 30, feed=True)
+                finally:
+                    self._refreshing.discard(cmd)
+                if cmd not in self._feeds:
+                    return
                 try:
                     raw = json.loads(out)
                 except json.JSONDecodeError:
@@ -797,10 +829,19 @@ class App:
         self._wake.set()
 
     async def _tick(self):
+        refresh_at = 0
         while True:
             await asyncio.sleep(1)
-            for step in (self.media.refresh, self.desktop.refresh, self.load_screens, self._reload_approvals,
-                         self.agents.refresh, self._refresh_feeds, self._timer_check, self._ask_check,
+            if self._flash:
+                self._flash = {key: v for key, v in self._flash.items() if v[1] > time.monotonic()}
+            active = self.deck is not None or bool(self.asks)
+            refresh = active or time.monotonic() >= refresh_at
+            if refresh:
+                refresh_at = time.monotonic() + 10
+            probes = (self.media.refresh, self.desktop.refresh) if refresh else ()
+            agents = (self.agents.refresh,) if refresh else ()
+            for step in (*probes, self.load_screens, self._reload_approvals,
+                         *agents, self._refresh_feeds, self._timer_check, self._ask_check,
                          self._auto_check, self._sleep_check, self._remember_screen):
                 try:
                     out = step()
@@ -856,15 +897,17 @@ class App:
             self.deck = device.Deck(path)
         self._events, self._gone, self._drawn, self.asleep = [], False, {}, None
         self._last_input = time.monotonic()
-        self.deck_info = {"serial": self.deck.serial(), "firmware": self.deck.firmware()}
-        log(f"deck connected: {path} serial {self.deck_info['serial']} firmware {self.deck_info['firmware']}")
-        self.deck.set_brightness(self.config.get("brightness", 60))
-        self.overlays = [o for o in self.overlays if o["kind"] != "approve"]
-        self._plug_screen()
-        self._update_tray()
         loop = asyncio.get_running_loop()
-        loop.add_reader(self.deck.fd, self._on_readable)
+        registered = False
         try:
+            self.deck_info = {"serial": self.deck.serial(), "firmware": self.deck.firmware()}
+            log(f"deck connected: {path} serial {self.deck_info['serial']} firmware {self.deck_info['firmware']}")
+            self.deck.set_brightness(self.config.get("brightness", 60))
+            self.overlays = [o for o in self.overlays if o["kind"] != "approve"]
+            self._plug_screen()
+            self._update_tray()
+            loop.add_reader(self.deck.fd, self._on_readable)
+            registered = True
             self._audio_stale = True
             self._wake.set()
             while not self._gone:
@@ -886,7 +929,8 @@ class App:
             log(f"deck error: {e}")
             self.deck_info = {}
         finally:
-            loop.remove_reader(self.deck.fd)
+            if registered:
+                loop.remove_reader(self.deck.fd)
             self._deck_gone()
             self.deck.close()
             self.deck = None

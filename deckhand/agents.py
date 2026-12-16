@@ -4,6 +4,7 @@
 This is the only file that knows about herdr, so another source (Rex) can replace it later.
 """
 import asyncio
+from . import processes
 import json
 import shutil
 
@@ -27,7 +28,7 @@ class Agents:
     async def _herdr(self, *args):
         proc = await asyncio.create_subprocess_exec(
             "herdr", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        out, _ = await asyncio.wait_for(proc.communicate(), 5)
+        out, _ = await processes.output(proc)
         return out.decode(errors="replace")
 
     async def refresh(self):

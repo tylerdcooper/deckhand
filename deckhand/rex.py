@@ -7,6 +7,7 @@ session and keeps the latest program status (OSC 7501) per terminal block:
 idle, working, done, blocked or error.
 """
 import asyncio
+from . import processes
 import base64
 import json
 import shutil
@@ -40,7 +41,7 @@ class Agents:
     async def _rex(self, *args, timeout=5):
         proc = await asyncio.create_subprocess_exec(
             "rex", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout)
+        out, _ = await processes.output(proc, timeout)
         return out.decode(errors="replace")
 
     async def refresh(self):
@@ -51,6 +52,11 @@ class Agents:
             sessions = json.loads(await self._rex("ls", "--json")).get("sessions", [])
         except (json.JSONDecodeError, OSError, asyncio.TimeoutError, AttributeError):
             sessions = []
+        for sid, task in list(self._watching.items()):
+            if task.done():
+                if not task.cancelled():
+                    task.exception()
+                self._watching.pop(sid)
         for s in sessions:
             sid = s.get("session_id")
             if sid and (sid not in self._watching or self._watching[sid].done()):
@@ -63,11 +69,15 @@ class Agents:
         proc = await asyncio.create_subprocess_exec(
             "rex", "events", "-s", session, "--json", stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL)
-        async for line in proc.stdout:
-            try:
-                self._event(json.loads(line))
-            except (json.JSONDecodeError, AttributeError, TypeError):
-                continue
+        try:
+            async for line in proc.stdout:
+                try:
+                    self._event(json.loads(line))
+                except (json.JSONDecodeError, AttributeError, TypeError):
+                    continue
+
+        finally:
+            await processes.finish(proc)
 
     def _event(self, msg):
         ev = (msg.get("payload") or {}).get("event") or {}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PipeWire / PulseAudio state and control through pactl."""
 import asyncio
+from . import processes
 import json
 import os
 import re
@@ -16,7 +17,7 @@ NAME_KEYS = ("alsa.card_name", "alsa.long_card_name", "device.description", "dev
 async def _run(*args):
     proc = await asyncio.create_subprocess_exec(
         *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await proc.communicate()
+    out, _ = await processes.output(proc)
     return out.decode(errors="replace")
 
 
@@ -143,6 +144,7 @@ class Audio:
     async def watch(self, on_change):
         """Call on_change() whenever something audio-related changes. Runs forever."""
         while True:
+            proc = None
             try:
                 proc = await asyncio.create_subprocess_exec(
                     "pactl", "subscribe", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
@@ -154,6 +156,9 @@ class Audio:
                         on_change()
             except (OSError, asyncio.IncompleteReadError):
                 pass
+            finally:
+                if proc is not None:
+                    await processes.finish(proc)
             await asyncio.sleep(2)
 
     # renaming ------------------------------------------------------------

@@ -29,7 +29,7 @@ def color(name, default="white"):
     return COLORS.get(name, COLORS[default])
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=8)
 def _font_path(weight):
     for pattern in (f"/usr/share/fonts/**/NotoSans-{weight}.ttf", "/usr/share/fonts/**/DejaVuSans-Bold.ttf",
                     "/usr/share/fonts/**/*.ttf"):
@@ -39,7 +39,7 @@ def _font_path(weight):
     raise RuntimeError("no TrueType font found")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=64)
 def font(size, weight="SemiBold"):
     return ImageFont.truetype(_font_path(weight), size)
 

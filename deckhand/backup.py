@@ -31,11 +31,19 @@ def snapshot(app):
     if len(app.screens) != len(app._stamp or []):
         raise BackupError("Fix unreadable screen files before backing up.")
     images = {}
+    remaining = LIMIT
     for name in app.images():
         path = local.IMAGES_DIR / (name + ".png")
         if not IMAGE_OK.fullmatch(name) or path.is_symlink():
             raise BackupError("Check your picture filenames before backing up.")
-        images[name] = base64.b64encode(path.read_bytes()).decode()
+        # Cap the total before encoding, including files growing during a read.
+        maximum = (remaining // 4) * 3
+        with path.open('rb') as stream:
+            picture = stream.read(maximum + 1)
+        if len(picture) > maximum:
+            raise BackupError("Backup exceeds 8 MiB. Remove unused pictures and try again.")
+        images[name] = base64.b64encode(picture).decode()
+        remaining -= len(images[name])
     data = {"version": 1, "screens": [dict(d, screen=n) for n, d in app.screens],
             "images": images, "settings": settings(app)}
     raw = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
