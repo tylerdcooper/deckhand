@@ -2,6 +2,12 @@
 
 The desktop opens an outbound WebSocket. The Worker routes calls to the signed-in desktop and stores one optional backup per account in a SQLite Durable Object. The desktop still works without the Worker. Users connect an agent once to [uffda hub](https://uffdahub.com/developers/#gateway). The Deckhand endpoint accepts only a signed, single-use hub pass for this app.
 
+## Desktop setup and updates
+
+Open [Deckhand downloads](https://uffdahub.com/apps/deckhand#install) on the Linux KDE computer connected to the Stream Deck +. Extract the package to a permanent folder, follow the included dependency instructions and run `./install.sh`. Sign in under Connections. The Windows web app does not control Stream Deck hardware.
+
+Use **Check for updates** in the UffdaHub tray and approve in the browser, or run the update command printed at install. Git checkouts use the existing Git update timer. Use **Manage apps** to hide a companion from the shared tray.
+
 ## Test locally
 
 Use Node 24, the desktop’s Linux dependencies and Python 3.11 or newer. From this directory, run `npm ci`, `npm run check` and `npm test`. The integration test also needs a checkout of the private hub repository in `../../uffda` with its npm dependencies installed. Set `UFFDA_REPO` to override that path. The test uses local Miniflare instances and a disposable desktop home. It exercises sign-in, per-account storage, restore, live tool calls, command approval boundaries and sign-out. No production credentials are needed.
