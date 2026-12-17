@@ -4,9 +4,9 @@ The desktop opens an outbound WebSocket. The Worker routes calls to the signed-i
 
 ## Desktop setup and updates
 
-Open [Deckhand downloads](https://uffdahub.com/apps/deckhand#install) on the Linux KDE computer connected to the Stream Deck +. Extract the package to a permanent folder, follow the included dependency instructions and run `./install.sh`. Sign in under Connections. The Windows web app does not control Stream Deck hardware.
+Open [Deckhand downloads](https://uffdahub.com/apps/deckhand#install) on the computer connected to the Stream Deck +. Choose the [Windows x64 installer](../docs/windows.md) or the [Linux x86-64 AppImage](../README.md#install). Select Deckhand in UffdaHub Desktop. Close any other Stream Deck controller, then check the device in **Connections**.
 
-Use **Check for updates** in the UffdaHub tray and approve in the browser, or run the update command printed at install. Git checkouts use the existing Git update timer. Use **Manage apps** to hide a companion from the shared tray.
+Choose **Updates** in UffdaHub and approve the download in your browser. Users of the older separate Linux download run the AppImage once to migrate. The Git update timer applies only to the standalone Linux source installation.
 
 ## Test locally
 

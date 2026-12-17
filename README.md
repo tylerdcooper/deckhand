@@ -5,17 +5,16 @@
   </picture>
 </p>
 
-<p align="center">Software for the Elgato Stream Deck + on Linux, made to be set up by you <em>and</em> by AI agents.</p>
+<p align="center">Software for the Elgato Stream Deck + for Windows and Linux. Customize it yourself or with an AI agent.</p>
 
 ---
 
-Deckhand runs the Stream Deck + (8 LCD keys, a touch strip and 4 knobs) on a KDE Plasma desktop
+Deckhand runs the Stream Deck + (8 LCD keys, a touch strip and 4 knobs) on Windows or Linux
 without Elgato's software. It controls sound, music, the desktop, Home Assistant, Adafruit IO and coding agents.
 Each screen of keys is one small JSON file, so you can edit screens in the app, write them by hand,
 or let a connected agent such as Codex or Claude write them through [uffda hub](#uffda-hub).
 
-- **A desktop app.** It starts when you log in, sits in the system tray, and opens as its own window
-  from the app launcher. Plug the deck in or out at any time: it is picked up within a second.
+- **A desktop app.** Open Deckhand from the shared UffdaHub tray, the Windows Start menu or Linux Applications. You can have it start at sign-in.
 - **A visual editor.** It shows a drawing of the deck. Click a key, knob or strip section to change
   it, drag keys to swap them, copy and paste them, add your own pictures, and undo any change.
 - **Screens that work on their own.** Every key names what it does, so a saved screen just works.
@@ -60,7 +59,28 @@ coding agents, Home Assistant, Adafruit IO and your uffda hub connection.
 
 ## Install
 
-Deckhand needs Python 3 with Pillow, PyGObject (with librsvg and cairo), dbus-python and pyudev,
+[Download UffdaHub Desktop](https://uffdahub.com/apps/deckhand#install) with a Hub account that has access to Deckhand. The shared installer includes the Go version of Deckhand. Quit any other controller for the Stream Deck +, including the Elgato tray app.
+
+- **Windows 10 or 11 x64** — Run the unsigned installer. Choose Deckhand in **UffdaHub → Manage apps** or open Deckhand from Start. See the [Windows guide](docs/windows.md) for device setup and moving screens.
+- **Linux x86-64** — Use a systemd user session and install `pactl`. Allow the AppImage to run as a program, open it and select Deckhand. Run it once to migrate from a separate Linux package. KDE Plasma 6 on Wayland supports desktop controls. On GNOME, enable [AppIndicator support](https://extensions.gnome.org/extension/615/appindicator-support/) for the panel icon or open UffdaHub from Applications.
+
+Connect the Stream Deck + and check **Connections** in the local editor. Choose **Updates** in UffdaHub to install future releases.
+
+### Linux USB access
+
+If the editor reports a permission problem, check that the active desktop user can access the device. On systems using udev and logind, an administrator can add the following rule in `/etc/udev/rules.d/70-deckhand.rules` for the Stream Deck +.
+
+```text
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", ATTRS{idProduct}=="0084", TAG+="uaccess"
+```
+
+Reload the rules with `sudo udevadm control --reload`, then unplug and reconnect the deck. The AppImage already installs the service. Running the Python installer would replace it.
+
+### Standalone Linux source installation
+
+This repository contains the earlier Python controller for Linux and the Deckhand cloud service. The following commands apply only to the standalone Linux controller. Use one installation at a time.
+
+The Python controller needs Python 3 with Pillow, PyGObject (with librsvg and cairo), dbus-python and pyudev,
 plus `pactl`. KDE Plasma 6 on Wayland is needed for the desktop actions, the tray icon and the
 idle detection. On Fedora:
 
@@ -79,7 +99,7 @@ run `./install.sh --udev` once. It asks for your password to add a udev rule for
 
 ## Automatic updates on Linux
 
-To follow the official [GitHub main branch](https://github.com/tylerdcooper/deckhand/tree/main), clone the repository over HTTPS and run `./install.sh --auto-update` from that directory. This is optional. It installs a systemd user timer that checks two minutes after login and every 15 minutes after each check. It runs independently of your editor and any AI agent. Enabling the timer leaves an existing Deckhand session running until the first safe update check. Updates execute code from main as your desktop user, including the incoming Python tests. Use this only if you trust that branch.
+For the standalone Python controller only, you can follow the official [GitHub main branch](https://github.com/tylerdcooper/deckhand/tree/main). Clone the repository over HTTPS and run `./install.sh --auto-update` from that directory. This is optional. It installs a systemd user timer that checks two minutes after login and every 15 minutes after each check. It runs independently of your editor and any AI agent. Enabling the timer leaves an existing Deckhand session running until the first safe update check. Updates execute code from main as your desktop user, including the incoming Python tests. Use this only if you trust that branch.
 
 The updater waits for a clean main checkout, a running Deckhand service and the local web interface. It defers while Keep Awake, timers, questions, command approvals, active commands or recent deck input are in progress. A disconnected deck can update too. An offline check retries on the next interval.
 
@@ -95,11 +115,9 @@ The incoming commit must pass the desktop tests in a temporary directory with a 
 
 ## Using it
 
-The tray shows a transparent D with three keys, white on dark panels and charcoal on light
-panels. It dims while the deck is asleep or unplugged. Hover for the exact status.
+Open **Deckhand** from the shared UffdaHub tray. On Linux, turning off **Group tray icons** also shows a separate Deckhand icon. The editor at http://localhost:7337 accepts connections only from this computer.
 
-Open **Deckhand** from the app launcher or the tray, or run `deckhand open`. The app is served at
-http://localhost:7337 and only accepts connections from this computer.
+The examples below use Linux paths. On Windows, use `%LOCALAPPDATA%\UffdaHub\Deckhand` in place of `~/.config/deckhand`. The `deckhand` command examples apply to the standalone Linux installation. Desktop actions vary by platform.
 
 - **Deck:** edit the current screen on a drawing of the deck, or switch to *Use* to press its keys
   from the page. With nothing selected, the side panel holds settings for the whole screen.
@@ -249,16 +267,14 @@ sending too fast, the message appears on its card. For example:
 
 ## Troubleshooting
 
-- **Logs:** `journalctl --user -u deckhand -f`.
-- **The deck isn't found:** check the app's header and the tray icon. If the app says Deckhand may
-  not open the deck, run `./install.sh --udev`. Only the Stream Deck + is supported, and the app
-  names any other Elgato model it sees.
+- **Linux logs:** `journalctl --user -u deckhand -f`.
+- **The deck isn't found** — Quit competing controllers, reconnect the Stream Deck + and check **Connections**. See [Windows device setup](docs/windows.md) or [Linux USB access](#linux-usb-access). Other Elgato models are unsupported.
 - **Docks and hubs:** every USB 2.0 device behind a dock shares that dock's single 480 Mbit/s link.
   The Stream Deck + reserves a large share of it. Together with a webcam this can leave too little,
   and the camera fails to start or the deck drops off. The kernel log then says "Not enough
   bandwidth". Plug the deck or the camera straight into the computer.
 
-## Development
+## Standalone Linux development
 
     python3 -m deckhand                 run in the foreground (stop the service first)
     python3 -m unittest discover -s tests
@@ -280,7 +296,7 @@ No drivers or Elgato libraries are involved: the deck is driven over `/dev/hidra
 | `mcp.py`, `tools.json`, `web.py`, `web/index.html` | Hub tools, local web server and editor |
 | `uffda.py`, `backup.py`, `ws.py` | Desktop sign-in, backups and live connection |
 
-See the [cloud service guide](cloud/README.md) for deployment and integration tests, and the [Windows feasibility assessment](docs/windows.md) for the proposed port.
+See the [cloud service guide](cloud/README.md) for deployment and integration tests, and the [Windows guide](docs/windows.md) for UffdaHub Desktop.
 
 The logo and its guide are in [`logo/`](logo).
 

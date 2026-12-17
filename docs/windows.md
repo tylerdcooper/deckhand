@@ -1,29 +1,23 @@
-# Windows feasibility
+# Deckhand on Windows
 
-A Windows 11 version for the Stream Deck + looks feasible with a shared Python core. The editor, screen JSON, action catalog, validation, history, approval model, Home Assistant, Adafruit IO and uffda integration can carry over. The first decision depends on testing a physical deck with Windows USB drivers.
+UffdaHub Desktop 1.3.0 includes Deckhand for the Elgato Stream Deck + on Windows 10 and 11 x64.
 
-## Effort estimate
+## Connect the device
 
-These are cumulative estimates for one developer with a Windows 11 x64 machine and a Stream Deck +. They come from reviewing the Linux code. No Windows hardware test has run yet.
+1. [Download the Windows installer](https://uffdahub.com/apps/deckhand/download/windows) with a Hub account that has Deckhand access. Run the unsigned installer as your desktop user.
+2. Quit the Elgato Stream Deck application, including its tray process. If it takes control again at sign-in, check its startup setting.
+3. Open **Start → UffdaHub → Deckhand** or enable Deckhand in **Manage apps**. Plug in the Stream Deck + and open **Connections** to check its status, firmware and audio devices. The editor also works without a connected deck.
+4. If the device is missing, check for another controller and reconnect the USB cable. If the editor will not open, check whether another program is using port 7337.
+5. Choose **Start UffdaHub at sign-in** to run the selected companions automatically. Use **Updates** in the shared tray for future versions.
 
-| Milestone | Effort | Exit test |
-| --- | --- | --- |
-| Hardware prototype | 2–4 days | Read key, dial and touch events, draw all eight keys and the strip, adjust brightness, unplug and reconnect. |
-| Usable first release | 3–5 weeks | Install as a normal user, edit and switch screens, use basic audio and media, connect to Home Assistant and Adafruit IO, sign in, restore a backup and use the existing hub agent. |
-| Broad feature coverage | 6–10 weeks | Handle lock, sleep, hotplug and startup, exercise desktop and agent controls, package upgrades and test against multiple Windows devices and display layouts. |
+## Move screens from Linux
 
-Start with the prototype. Test the deck with Elgato’s software closed and running. If both programs contend for the device, show a clear busy state and require the user to close the other controller. Measure redraw time under rapid knob input and repeat the test across suspend and resume. Resolve these issues before committing to a release date.
+Windows stores settings in `%LOCALAPPDATA%\UffdaHub\Deckhand`. If using online backup, restore before enabling automatic backups on the new computer. Signing in replaces the previously connected desktop. Review the audio devices and applications assigned to each control.
 
-## Porting plan
+Approved commands and dynamic lists run in Windows PowerShell. Rewrite Linux shell commands and paths before approving them. Local credentials and command approvals stay on the original machine. Reconnect any services you use.
 
-| Current code | Windows work |
-| --- | --- |
-| [device.py](../deckhand/device.py), [app.py](../deckhand/app.py) | Separate packet encoding from Linux hidraw, sysfs, fcntl and udev. Try [HIDAPI](https://github.com/libusb/hidapi) for enumeration, report I/O and feature reports. Feed a reader thread into the event loop with `call_soon_threadsafe`. Windows [asyncio](https://docs.python.org/3/library/asyncio-platforms.html#windows) has different reader and signal support. |
-| [render.py](../deckhand/render.py) | Keep Pillow and existing layouts. Bundle licensed fonts and rasterize the icon library at build time to avoid requiring system GTK, Cairo or librsvg. Compare rendered fixtures on both platforms. |
-| [audio.py](../deckhand/audio.py), [media.py](../deckhand/media.py) | Replace pactl and MPRIS with [Core Audio](https://learn.microsoft.com/en-us/windows/win32/coreaudio/core-audio-apis-in-windows-vista) and [Windows media sessions](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager.requestasync?view=winrt-26100). Test volume, mute, microphone and playback first. Gate per-app routing and default output switching on a working Windows implementation. |
-| [desktop.py](../deckhand/desktop.py), [idle.py](../deckhand/idle.py) | Replace KDE, D-Bus and Wayland calls with Windows focus, lock and idle notifications. The documented [virtual desktop interface](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager) covers window membership and movement. Treat full workspace switching and Plasma-specific actions as separate feasibility questions. |
-| [tray.py](../deckhand/tray.py), [launch.py](../deckhand/launch.py), [install.sh](../install.sh) | Provide a Windows tray menu, default browser launch, per-user startup, installer and clean uninstall. Package dependencies and test on a clean VM without Python. Allow extra calendar time for signing and distribution. |
+## Windows controls
 
-Expose platform capabilities in the editor and tool catalog. Preserve unsupported actions when importing Linux screens and label them unavailable. Keep Windows commands explicit and require fresh local approvals. Never translate shell commands automatically. Store settings under the user profile and protect sign-in state with Windows user-scoped storage. Test local agent adapters separately, especially when their sessions run inside WSL.
+Use Windows Sound settings to rename audio endpoints. The output selector can open Sound settings if Windows declines a default device change. Night light and Do Not Disturb open their Windows Settings pages. Virtual desktop controls move to the next or previous desktop. Monitor brightness requires a display that supports DDC/CI.
 
-Keep one uffda app identity and one shared MCP connection per agent. The current desktop policy allows a single active computer per account. Signing in on Windows would replace the Linux session. Simultaneous control of both machines would need a device picker, separate backup slots and routing changes.
+Automated tests cover the installer, editor and simulated input. Physical Stream Deck + testing on Windows is still pending.
