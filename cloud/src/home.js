@@ -2,7 +2,7 @@
 export function home() {
   return new Response(`<!doctype html>
 <html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
 <title>Deckhand for Windows and Linux · UffdaHub</title>
 <meta name="description" content="Set up your Elgato Stream Deck + on Windows or Linux with UffdaHub Desktop. Customize keys, dials and the touch strip in Deckhand.">
 <link rel="icon" type="image/svg+xml" sizes="any" href="https://uffdahub.com/icons/deckhand.svg">
